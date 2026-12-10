@@ -1,0 +1,70 @@
+package com.tapmacro.model;
+
+import java.util.UUID;
+
+/**
+ * 매크로의 한 단계. 좌표는 실제 화면 픽셀 좌표(상태바·내비게이션바 포함)이다.
+ * 다른 단계를 가리킬 때는 목록 위치가 아니라 id로 참조한다 (삭제·순서 변경에도 유지).
+ */
+public class Step {
+    public String id;
+    public StepType type;
+    /** 탭 위치, 또는 스와이프 시작점 */
+    public float x1, y1;
+    /** 스와이프 끝점 (탭이면 쓰지 않음) */
+    public float x2, y2;
+    public StepSettings settings;
+
+    public Step() {
+        // Gson용
+    }
+
+    public static Step tap(float x, float y, StepSettings defaults) {
+        Step s = new Step();
+        s.id = newId();
+        s.type = StepType.TAP;
+        s.x1 = x;
+        s.y1 = y;
+        s.x2 = x;
+        s.y2 = y;
+        s.settings = defaults.copy();
+        return s;
+    }
+
+    public static Step swipe(float startX, float startY, float endX, float endY, StepSettings defaults) {
+        Step s = new Step();
+        s.id = newId();
+        s.type = StepType.SWIPE;
+        s.x1 = startX;
+        s.y1 = startY;
+        s.x2 = endX;
+        s.y2 = endY;
+        s.settings = defaults.copy();
+        return s;
+    }
+
+    /** 복제: 값은 같고 id만 새로 받는다. */
+    public Step duplicate() {
+        Step s = new Step();
+        s.id = newId();
+        s.type = type;
+        s.x1 = x1;
+        s.y1 = y1;
+        s.x2 = x2;
+        s.y2 = y2;
+        s.settings = settings.copy();
+        return s;
+    }
+
+    /** 불러온 데이터의 빠진 값과 범위 밖 값을 바로잡는다. */
+    public void normalize(StepSettings defaults) {
+        if (id == null || id.isEmpty()) id = newId();
+        if (type == null) type = StepType.TAP;
+        if (settings == null) settings = defaults.copy();
+        settings.normalize();
+    }
+
+    private static String newId() {
+        return UUID.randomUUID().toString();
+    }
+}
