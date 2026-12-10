@@ -58,6 +58,51 @@
         android:paddingEnd="@dimen/space_16"
         android:text="@string/display_near" />
 
+    <!-- 진하기: 툴바·마커 / 설정 창 -->
+    <TextView
+        android:id="@+id/txtBarOpacity"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_16"
+        android:layout_marginTop="@dimen/space_8"
+        android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+    <com.google.android.material.slider.Slider
+        android:id="@+id/sliderBarOpacity"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_8"
+        android:layout_marginEnd="@dimen/space_8"
+        android:stepSize="5"
+        android:valueFrom="30"
+        android:valueTo="100" />
+
+    <TextView
+        android:id="@+id/txtPanelOpacity"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_16"
+        android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+    <com.google.android.material.slider.Slider
+        android:id="@+id/sliderPanelOpacity"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_8"
+        android:layout_marginEnd="@dimen/space_8"
+        android:stepSize="5"
+        android:valueFrom="30"
+        android:valueTo="100" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_16"
+        android:layout_marginEnd="@dimen/space_16"
+        android:text="@string/opacity_help"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant" />
+
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -82,6 +127,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:maxLines="1"
             android:text="@string/run_display_hidden" />
 
         <com.google.android.material.button.MaterialButton
@@ -90,6 +136,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:maxLines="1"
             android:text="@string/run_display_current" />
 
         <com.google.android.material.button.MaterialButton
@@ -98,6 +145,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:maxLines="1"
             android:text="@string/run_display_all" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 

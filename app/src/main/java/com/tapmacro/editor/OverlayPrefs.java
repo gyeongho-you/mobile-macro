@@ -27,6 +27,19 @@ public final class OverlayPrefs {
     public boolean recordPassThrough = true;
     /** 녹화: 이 거리(dp)보다 적게 움직이면 탭, 많으면 스와이프 */
     public int recordTapSlopDp = 12;
+    /** 툴바·마커·실행 중 조작 막대 진하기 (%). 끌거나 누르는 동안은 100%. */
+    public int barOpacity = 60;
+    /** 설정 창(상세·목록·표시 옵션) 진하기 (%) */
+    public int panelOpacity = 85;
+    public static final int MIN_OPACITY = 30;
+
+    public float barAlpha() {
+        return barOpacity / 100f;
+    }
+
+    public float panelAlpha() {
+        return panelOpacity / 100f;
+    }
 
     public static OverlayPrefs load(Context context) {
         SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -36,6 +49,8 @@ public final class OverlayPrefs {
         o.nearSelectedOnly = p.getBoolean("nearSelectedOnly", o.nearSelectedOnly);
         o.recordPassThrough = p.getBoolean("recordPassThrough", o.recordPassThrough);
         o.recordTapSlopDp = Math.max(2, Math.min(64, p.getInt("recordTapSlopDp", o.recordTapSlopDp)));
+        o.barOpacity = clampOpacity(p.getInt("barOpacity", o.barOpacity));
+        o.panelOpacity = clampOpacity(p.getInt("panelOpacity", o.panelOpacity));
         try {
             o.runDisplay = RunDisplay.valueOf(p.getString("runDisplay", o.runDisplay.name()));
         } catch (IllegalArgumentException ignored) {
@@ -52,6 +67,12 @@ public final class OverlayPrefs {
                 .putString("runDisplay", runDisplay.name())
                 .putBoolean("recordPassThrough", recordPassThrough)
                 .putInt("recordTapSlopDp", recordTapSlopDp)
+                .putInt("barOpacity", barOpacity)
+                .putInt("panelOpacity", panelOpacity)
                 .apply();
+    }
+
+    static int clampOpacity(int v) {
+        return Math.max(MIN_OPACITY, Math.min(100, v));
     }
 }

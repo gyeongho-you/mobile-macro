@@ -73,6 +73,10 @@ public class Step {
         if (id == null || id.isEmpty()) id = newId();
         if (type == null) type = StepType.TAP;
         if (settings == null) settings = defaults.copy();
+        x1 = coord(x1);
+        y1 = coord(y1);
+        x2 = coord(x2);
+        y2 = coord(y2);
         settings.normalize();
         if (type == StepType.WAIT_COLOR) {
             if (wait == null) wait = new WaitCondition();
@@ -80,6 +84,12 @@ public class Step {
         } else {
             wait = null;
         }
+    }
+
+    /** NaN·무한대·터무니없는 좌표를 막는다 (실제 화면 밖 값은 실행할 때 화면 안으로 맞춘다) */
+    private static float coord(float v) {
+        if (!Float.isFinite(v)) return 0;
+        return Math.max(-100_000f, Math.min(100_000f, v));
     }
 
     private static String newId() {

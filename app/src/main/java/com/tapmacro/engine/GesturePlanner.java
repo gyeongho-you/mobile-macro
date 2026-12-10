@@ -62,7 +62,10 @@ public final class GesturePlanner {
 
     /** 이 단계를 묶어 보낼 수 있는지: 탭이고, 반복 간격이 짧을 때만 */
     public static boolean batchable(Step step) {
+        // 두 값을 더하기 전에 각각 확인한다 (큰 값끼리 더하면 넘쳐 음수가 된다)
         return step.type == StepType.TAP
+                && step.settings.repeatIntervalMs <= BATCH_MAX_INTERVAL_MS
+                && step.settings.randomDelayMs <= BATCH_MAX_INTERVAL_MS
                 && step.settings.repeatIntervalMs + step.settings.randomDelayMs <= BATCH_MAX_INTERVAL_MS;
     }
 
@@ -90,6 +93,7 @@ public final class GesturePlanner {
     /** [0, max] 범위의 균일한 정수. max가 0 이하면 0. */
     long randomUpTo(long max) {
         if (max <= 0) return 0;
+        if (max == Long.MAX_VALUE) max--; // max+1이 넘치지 않게
         // nextDouble()은 1을 포함하지 않으므로 max+1을 곱해 max까지 나오게 한다
         return Math.min(max, (long) (random.nextDouble() * (max + 1)));
     }

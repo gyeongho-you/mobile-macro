@@ -23,9 +23,6 @@
 
     <!-- 첫 화면: 본 화면 -->
     <string name="macro_section">매크로</string>
-    <string name="macro_current">현재 매크로</string>
-    <string name="macro_empty">아직 단계가 없어요. 편집을 시작해 추가하세요.</string>
-    <string name="macro_summary">단계 %1$d개 · 자동 저장됨</string>
     <string name="edit_start">편집 시작</string>
     <string name="edit_close">편집 닫기</string>
     <string name="howto_title">사용법</string>
@@ -101,16 +98,16 @@
 
     <!-- 3단계: 실행 설정·배터리·도구 -->
     <string name="run_settings_title">실행 설정</string>
-    <string name="f_loop_count">전체 반복</string>
-    <string name="f_loop_count_help">0 = 정지할 때까지</string>
+    <string name="f_loop_count">모두 몇 번</string>
+    <string name="f_loop_count_help">처음 1번 포함, 2 이상</string>
     <string name="f_time_limit">시간 제한</string>
     <string name="f_time_limit_help">0 = 없음, 일시정지 시간 제외</string>
     <string name="unit_min">분</string>
     <string name="sw_dim">실행 중 화면 밝기 최저</string>
     <string name="sw_batch">빠른 연타 묶음</string>
     <string name="sw_batch_help">간격 0.3초 이하인 탭 반복을 최대 20개씩 한 번에 보내 더 일정하게 누릅니다. 중간에 화면을 만지면 묶음 전체를 다시 보냅니다.</string>
-    <string name="battery_title">배터리 최적화 예외 (선택)</string>
-    <string name="battery_desc">오래 실행할 때 시스템이 앱을 멈추지 않게 합니다. 허용하지 않아도 쓸 수 있어요.</string>
+    <string name="battery_title">오래 실행할 때 끊기지 않게 (선택)</string>
+    <string name="battery_desc">핸드폰이 배터리를 아끼려고 실행 중인 매크로를 멈출 수 있어요. 오래 돌릴 거라면 허용해 두세요.</string>
     <string name="battery_allow">허용하기</string>
     <string name="battery_later">안 함</string>
     <string name="tools_title">도구</string>
@@ -118,9 +115,6 @@
     <string name="log_save">파일로 저장</string>
     <string name="log_clear">비우기</string>
     <string name="log_empty">아직 로그가 없어요. 매크로를 실행하면 단계별 완료·취소·재시도가 기록됩니다 (최근 1000줄).</string>
-    <string name="import_macro">매크로 가져오기 (JSON)</string>
-    <string name="export_macro">매크로 내보내기 (JSON)</string>
-    <string name="import_done">단계 %1$d개를 가져왔어요</string>
     <string name="import_failed">가져오지 못했어요: %1$s</string>
     <string name="export_done">내보냈어요</string>
     <string name="export_failed">저장하지 못했어요: %1$s</string>
@@ -187,4 +181,81 @@
     <string name="run_display_hidden">숨김</string>
     <string name="run_display_current">현재 단계만</string>
     <string name="run_display_all">전체</string>
+    <string name="bar_save">저장</string>
+    <string name="name_hint">이름</string>
+    <string name="name_empty">이름을 입력하세요</string>
+    <string name="macro_name_prefix">매크로</string>
+    <string name="save_dialog_title">매크로 저장</string>
+    <string name="save_dialog_info">단계 %1$d개 · 실행 설정 함께 저장</string>
+    <string name="overwrite_title">덮어쓸까요?</string>
+    <string name="overwrite_msg">\"%1$s\" 매크로가 이미 있어요. 덮어쓰면 원래 내용은 사라져요.</string>
+    <string name="overwrite">덮어쓰기</string>
+    <string name="saved_as">\"%1$s\"에 저장했어요</string>
+    <string name="library_full">매크로는 %1$d개까지 저장할 수 있어요. 안 쓰는 매크로를 지워 주세요.</string>
+    <string name="too_many_steps">단계는 %1$d개까지 만들 수 있어요</string>
+    <string name="macro_new_name">새 매크로</string>
+    <string name="macro_status_unsaved">저장 안 됨</string>
+    <string name="macro_status_autosaved">자동 저장됨</string>
+    <string name="macro_detail_empty">단계 0개</string>
+    <string name="macro_detail">단계 %1$d개 · 마지막 수정 %2$s</string>
+    <string name="btn_save_macro">저장</string>
+    <string name="btn_load">불러오기</string>
+    <string name="btn_new_macro">새 매크로</string>
+    <string name="more">더 보기</string>
+    <string name="menu_open">불러오기</string>
+    <string name="menu_save_as">다른 이름으로 저장</string>
+    <string name="menu_rename">이름 바꾸기</string>
+    <string name="menu_duplicate">복제</string>
+    <string name="menu_export">내보내기</string>
+    <string name="menu_defaults">기본 설정</string>
+    <string name="menu_delete">삭제</string>
+    <string name="run_settings_sub">이 매크로에 저장됨</string>
+    <string name="run_menu_reset">기본값으로 되돌리기</string>
+    <string name="run_menu_make_default">이 값을 새 매크로 기본값으로</string>
+    <string name="run_reset_done">기본값으로 되돌렸어요</string>
+    <string name="run_default_done">새 매크로의 기본값으로 저장했어요</string>
+    <string name="rename_title">이름 바꾸기</string>
+    <string name="delete_title">삭제할까요?</string>
+    <string name="delete_msg">\"%1$s\" 매크로를 지워요. 되돌릴 수 없어요.</string>
+    <string name="copy_name">%1$s 복사본</string>
+    <string name="time_today">오늘 %1$s</string>
+    <string name="time_yesterday">어제 %1$s</string>
+    <string name="busy_running">실행 중에는 다른 매크로로 바꿀 수 없어요. 먼저 정지하세요.</string>
+    <string name="draft_title">저장 안 한 매크로</string>
+    <string name="draft_msg">지난번에 저장하지 않은 매크로가 있어요 (단계 %1$d개, %2$s).</string>
+    <string name="draft_save">저장</string>
+    <string name="draft_continue">이어서 하기</string>
+    <string name="draft_discard">버리기</string>
+    <string name="discard_title">지금 매크로를 버릴까요?</string>
+    <string name="discard_msg">지금 매크로는 저장하지 않았어요 (단계 %1$d개). 버리고 바꿀까요?</string>
+    <string name="discard_ok">버리고 바꾸기</string>
+    <string name="library_title">내 매크로</string>
+    <string name="library_import">가져오기</string>
+    <string name="library_empty">저장한 매크로가 없어요.
+첫 화면에서 편집한 뒤 저장하거나, 가져오기로 .json 파일을 추가하세요.</string>
+    <string name="library_steps">단계 %1$d개</string>
+    <string name="library_loop_inf">무한 반복</string>
+    <string name="library_loop_n">%1$d회 반복</string>
+    <string name="library_limit">시간 제한 %1$d분</string>
+    <string name="library_current">지금 열린 매크로</string>
+    <string name="library_opened">\"%1$s\"을(를) 불러왔어요</string>
+    <string name="import_added">\"%1$s\"을(를) 목록에 추가했어요 (단계 %2$d개)</string>
+    <string name="imported_name">가져온 매크로</string>
+    <string name="deleted_macro">지웠어요</string>
+    <string name="run_end_label">끝까지 하면</string>
+    <string name="run_end_stop">멈추기</string>
+    <string name="run_end_repeat">1번부터 다시</string>
+    <string name="run_repeat_inf">무제한</string>
+    <string name="opacity_bar">툴바·마커 진하기: %1$d%%</string>
+    <string name="opacity_panel">설정 창 진하기: %1$d%%</string>
+    <string name="opacity_help">30%까지 낮출 수 있어요. 끌거나 누르고 있는 동안에는 진하게 보여요.</string>
+    <string name="run_progress">%1$d/%2$d 단계</string>
+    <string name="run_progress_loop">%1$d/%2$d 단계 · 반복 %3$d/%4$d</string>
+    <string name="run_progress_loop_inf">%1$d/%2$d 단계 · 반복 %3$d/∞</string>
+    <string name="perf_record">성능 기록 (CPU·메모리·배터리·색 검사)</string>
+    <string name="perf_on">성능 기록을 켰어요. 매크로를 실행하면 1분마다, 끝날 때 요약이 로그에 남아요. 저장으로 파일을 내보내세요.</string>
+    <string name="perf_off">성능 기록을 껐어요</string>
+    <string name="perf_section">=== 성능 기록 ===</string>
+    <string name="log_section">=== 실행 로그 ===</string>
+    <string name="help_title">도움말</string>
 </resources>

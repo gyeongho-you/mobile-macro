@@ -123,6 +123,15 @@ final class EyedropperSession {
         bar.show(); // 사진 창보다 위
     }
 
+    /** 편집기가 닫힐 때: 창과 사진만 치우고 결과는 알리지 않는다 */
+    void dismiss() {
+        if (closed) return;
+        closed = true;
+        Overlays.remove(wm, view);
+        bar.hide();
+        shot.recycle();
+    }
+
     private void finish(boolean ok) {
         if (closed) return;
         closed = true;
@@ -162,6 +171,9 @@ final class EyedropperSession {
         private final Path clip = new Path();
         private final Rect src = new Rect();
         private final RectF dst = new RectF();
+        private final RectF labelRect = new RectF();
+        private int labelRgb = -1;
+        private String labelStr = "";
 
         PickView(Context c) {
             super(c);
@@ -248,13 +260,18 @@ final class EyedropperSession {
 
             // 색 견본 + 코드
             int rgb = colorAt(px, py);
-            String text = String.format("#%06X", rgb);
+            if (rgb != labelRgb) {
+                labelRgb = rgb;
+                labelStr = String.format("#%06X", rgb);
+            }
+            String text = labelStr;
             float tw = labelText.measureText(text);
             float lh = Overlays.dp(getContext(), 30);
             float sw = Overlays.dp(getContext(), 18);
             float lw = tw + sw + Overlays.dp(getContext(), 28);
             float ly = cy + r + Overlays.dp(getContext(), 8);
-            RectF lab = new RectF(cx - lw / 2, ly, cx + lw / 2, ly + lh);
+            RectF lab = labelRect;
+            lab.set(cx - lw / 2, ly, cx + lw / 2, ly + lh);
             canvas.drawRoundRect(lab, lh / 2, lh / 2, labelBg);
             swatch.setColor(0xFF000000 | rgb);
             float sx = lab.left + Overlays.dp(getContext(), 10) + sw / 2;

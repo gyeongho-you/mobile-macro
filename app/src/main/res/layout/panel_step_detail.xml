@@ -24,13 +24,14 @@
             android:layout_weight="1"
             android:textAppearance="?attr/textAppearanceTitleLarge" />
 
+        <!-- ⋮ 창 오른쪽 위: 이 단계만 테스트 · 복제 · 기본값으로 되돌리기 · 삭제 (단계 하나일 때만) -->
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnDetailClose"
+            android:id="@+id/btnDetailMore"
             style="@style/Widget.Material3.Button.IconButton"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:contentDescription="@string/close"
-            app:icon="@drawable/ic_close" />
+            android:contentDescription="@string/more"
+            app:icon="@drawable/ic_more" />
     </LinearLayout>
 
     <TextView
@@ -66,53 +67,6 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- 단계 하나일 때만: 되돌리기 · 테스트 · 복제 · 삭제 -->
-    <LinearLayout
-        android:id="@+id/detailExtra"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:paddingStart="@dimen/space_16"
-        android:paddingEnd="@dimen/space_16">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnResetDefaults"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/reset_defaults" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnTestStep"
-            style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:contentDescription="@string/test_step"
-            app:icon="@drawable/ic_play" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnDuplicateStep"
-            style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:contentDescription="@string/duplicate"
-            app:icon="@drawable/ic_copy" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnDeleteStep"
-            style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:contentDescription="@string/delete"
-            app:icon="@drawable/ic_delete"
-            app:iconTint="@color/danger" />
-    </LinearLayout>
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -125,6 +79,7 @@
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:maxLines="1"
             android:text="@string/cancel" />
 
         <com.google.android.material.button.MaterialButton
@@ -133,6 +88,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/space_8"
+            android:maxLines="1"
             android:text="@string/save" />
     </LinearLayout>
 </LinearLayout>

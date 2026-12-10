@@ -35,6 +35,7 @@ public final class ProjectionProbe implements ScreenProbe {
     private VirtualDisplay display;
     private ImageReader reader;
     private boolean busy;
+    private com.tapmacro.PerfMonitor perf;
 
     /** 지금 쓸 수 있는 캡처. 동의 전·해제 후에는 null. */
     public static ProjectionProbe active() {
@@ -49,6 +50,7 @@ public final class ProjectionProbe implements ScreenProbe {
         int w = Math.max(1, screen.width / SCALE), h = Math.max(1, screen.height / SCALE);
         int dpi = Math.max(1, context.getResources().getDisplayMetrics().densityDpi / SCALE);
         p.projection = mp;
+        p.perf = com.tapmacro.PerfMonitor.get(context);
         p.reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2);
         p.display = mp.createVirtualDisplay("tapmacro-probe", w, h, dpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null);
@@ -65,9 +67,16 @@ public final class ProjectionProbe implements ScreenProbe {
         ProjectionProbe p = active;
         active = null;
         if (p == null) return;
+        // 검사 도중 정지하면 예약된 시간 초과가 해제된 화면을 건드리지 않게 먼저 지운다
+        p.main.removeCallbacksAndMessages(null);
+        if (p.reader != null) p.reader.setOnImageAvailableListener(null, null);
         if (p.display != null) p.display.release();
         if (p.reader != null) p.reader.close();
         if (p.projection != null) p.projection.stop();
+        p.display = null;
+        p.reader = null;
+        p.projection = null;
+        p.busy = false;
     }
 
     @Override
@@ -81,14 +90,16 @@ public final class ProjectionProbe implements ScreenProbe {
             return;
         }
         busy = true;
+        final long requested = System.nanoTime();
         final boolean[] done = {false};
         Runnable timeout = () -> {
-            if (done[0]) return;
+            if (done[0] || active != this) return;
             done[0] = true;
             detach();
             cb.onError("화면을 받지 못함", false);
         };
         reader.setOnImageAvailableListener(r -> {
+            if (active != this) return;
             Image image = r.acquireLatestImage();
             if (image == null || done[0]) {
                 if (image != null) image.close();
@@ -97,12 +108,15 @@ public final class ProjectionProbe implements ScreenProbe {
             done[0] = true;
             main.removeCallbacks(timeout);
             int[] out;
+            long received = System.nanoTime();
             try {
                 out = read(image, xs, ys);
             } finally {
                 image.close();
                 detach();
             }
+            // 여기는 복사 없이 필요한 점만 읽는다 (복사 0)
+            if (perf != null) perf.recordProbe((received - requested) / 1e6, (System.nanoTime() - received) / 1e6, 0);
             cb.onColors(out);
         }, main);
         display.setSurface(reader.getSurface());
@@ -111,6 +125,7 @@ public final class ProjectionProbe implements ScreenProbe {
 
     private void detach() {
         busy = false;
+        if (active != this) return; // 이미 해제됨
         if (display != null) display.setSurface(null);
         if (reader != null) reader.setOnImageAvailableListener(null, null);
     }

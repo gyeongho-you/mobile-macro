@@ -9,6 +9,8 @@ import java.util.List;
  */
 public class Macro {
     public static final int SCHEMA_VERSION = 1;
+    /** 한 매크로의 단계 수 상한 (마커 그리기·저장이 폰을 멈추지 않는 범위) */
+    public static final int MAX_STEPS = 2000;
 
     public int schemaVersion = SCHEMA_VERSION;
     public String name = "";
@@ -18,6 +20,8 @@ public class Macro {
     /** 만들 당시 화면 회전 (Surface.ROTATION_0 ~ ROTATION_270) */
     public int rotation;
     public List<Step> steps = new ArrayList<>();
+    /** 실행 설정 (전체 반복·시간 제한 등). 옛 파일에는 없을 수 있다. */
+    public RunSettings run = new RunSettings();
 
     /** id로 단계 위치를 찾는다. 없으면 -1. */
     public int indexOf(String stepId) {
@@ -31,6 +35,8 @@ public class Macro {
     public void normalize(StepSettings defaults) {
         if (name == null) name = "";
         if (steps == null) steps = new ArrayList<>();
+        if (run == null) run = new RunSettings();
+        run.normalize();
         steps.removeIf(s -> s == null);
         for (Step s : steps) s.normalize(defaults);
     }

@@ -90,12 +90,12 @@ final class StepDetailPanel {
         });
         title = content.findViewById(R.id.detailTitle);
         subtitle = content.findViewById(R.id.detailSubtitle);
-        extra = content.findViewById(R.id.detailExtra);
+        extra = content.findViewById(R.id.btnDetailMore);
+        extra.setOnClickListener(this::showMenu);
 
-        content.findViewById(R.id.btnDetailClose).setOnClickListener(v -> hide());
         content.findViewById(R.id.btnDetailCancel).setOnClickListener(v -> hide());
         content.findViewById(R.id.btnDetailSave).setOnClickListener(v -> save());
-        content.findViewById(R.id.btnResetDefaults).setOnClickListener(v -> {
+        resetDefaults = () -> {
             Step s = single();
             if (s == null) return;
             // 저장을 눌러야 적용
@@ -109,30 +109,46 @@ final class StepDetailPanel {
             } else {
                 form.fill(host.defaultsFor(s.type));
             }
-        });
-        content.findViewById(R.id.btnTestStep).setOnClickListener(v -> {
-            if (targets.size() != 1) return;
-            int index = targets.get(0);
-            if (!save()) return;
-            host.testStep(index);
-        });
-        content.findViewById(R.id.btnDuplicateStep).setOnClickListener(v -> {
-            if (targets.size() != 1) return;
-            int index = targets.get(0);
-            hide();
-            host.duplicateStep(index);
-        });
-        content.findViewById(R.id.btnDeleteStep).setOnClickListener(v -> {
-            List<Integer> t = targets;
-            hide();
-            host.deleteSteps(t);
-        });
+        };
 
         params = Overlays.floating(0, 0, true);
         params.gravity = Gravity.CENTER;
-        params.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+        // 뒤를 어둡게 하지 않는다 (반투명 창 뒤로 마커가 비쳐 보이게)
         params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL; // 창 밖 터치도 여기서 막음
-        params.dimAmount = 0.4f;
+    }
+
+    private final Runnable resetDefaults;
+
+    /** ⋮ 메뉴 (창 오른쪽 위, 그 아래로 열림) */
+    private void showMenu(View anchor) {
+        if (targets == null || targets.size() != 1) return;
+        int index = targets.get(0);
+        android.widget.PopupMenu menu = new android.widget.PopupMenu(context, anchor, Gravity.END);
+        menu.getMenu().add(0, 1, 0, R.string.test_step);
+        menu.getMenu().add(0, 2, 0, R.string.duplicate);
+        menu.getMenu().add(0, 3, 0, R.string.reset_defaults);
+        menu.getMenu().add(0, 4, 0, R.string.delete);
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1:
+                    if (save()) host.testStep(index);
+                    break;
+                case 2:
+                    hide();
+                    host.duplicateStep(index);
+                    break;
+                case 3:
+                    resetDefaults.run(); // 저장을 눌러야 적용
+                    break;
+                case 4:
+                    List<Integer> t = targets;
+                    hide();
+                    host.deleteSteps(t);
+                    break;
+            }
+            return true;
+        });
+        menu.show();
     }
 
     void showSingle(int index) {
@@ -184,10 +200,20 @@ final class StepDetailPanel {
         Overlays.remove(wm, frame);
     }
 
+    private float panelAlpha = 1f;
+
+    /** 설정 창 진하기 (표시 옵션) */
+    void setPanelAlpha(float alpha) {
+        panelAlpha = alpha;
+        params.alpha = alpha;
+        frame.setRestingAlpha(alpha);
+    }
+
     private void attach() {
         ScreenInfo screen = ScreenInfo.of(context);
         params.width = Math.min(Math.round(screen.width * 0.92f), Overlays.dp(context, 440));
         params.height = Math.min(Math.round(screen.height * 0.8f), Overlays.dp(context, 620));
+        params.alpha = panelAlpha;
         if (frame.isAttachedToWindow()) wm.updateViewLayout(frame, params);
         else wm.addView(frame, params);
         frame.requestFocus();

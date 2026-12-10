@@ -7,7 +7,10 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.Gravity;
+import android.view.Menu;
 import android.view.View;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -17,22 +20,20 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputLayout;
+import com.tapmacro.engine.MacroRunner;
 import com.tapmacro.model.Macro;
-import com.tapmacro.model.MacroJson;
-import com.tapmacro.model.StepType;
+import com.tapmacro.model.RunSettings;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 
 /**
  * 첫 화면.
  * - 시작 준비(제한된 설정 허용, 접근성 켜기)가 남아 있으면 단계 카드를 보여주고, 다 끝나면 통째로 숨긴다.
- * - 준비가 끝나면 편집 시작(플로팅 툴바)과 기본 설정으로 들어간다.
+ * - 준비가 끝나면 지금 매크로 카드(편집 시작·저장·불러오기)와 그 매크로의 실행 설정을 보여준다.
+ * - 앱을 새로 열면 항상 기본 설정 값을 가진 새 매크로로 시작한다 (저장 안 한 단계가 있으면 한 번 묻는다).
  * 상태는 화면에 돌아올 때마다(onResume) 다시 확인한다.
  */
 public class MainActivity extends AppCompatActivity {
@@ -42,31 +43,57 @@ public class MainActivity extends AppCompatActivity {
     private TextView setupBanner;
     private StepCard stepRestricted;
     private StepCard stepAccessibility;
-    private TextView macroSummary;
-    private MaterialButton btnEdit;
+    private TextView macroName, macroStatus, macroSummary;
+    private MaterialButton btnEdit, btnMacroLeft;
+
+    private MacroStore store;
+    /** 화면에 보이는 매크로 (renderMain에서 다시 읽음) */
+    private Macro macro;
+    private boolean linked;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        store = new MacroStore(this, new DefaultsStore(this));
+        ((com.google.android.material.appbar.MaterialToolbar) findViewById(R.id.toolbar)).setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.id.menuHelp) {
+                startActivity(new Intent(this, HelpActivity.class));
+                return true;
+            }
+            return false;
+        });
         setupSection = findViewById(R.id.setupSection);
         mainSection = findViewById(R.id.mainSection);
         setupBanner = findViewById(R.id.setupBanner);
         stepRestricted = new StepCard(findViewById(R.id.stepRestricted));
         stepAccessibility = new StepCard(findViewById(R.id.stepAccessibility));
+        macroName = findViewById(R.id.txtMacroName);
+        macroStatus = findViewById(R.id.txtMacroStatus);
         macroSummary = findViewById(R.id.txtMacroSummary);
         btnEdit = findViewById(R.id.btnEdit);
+        btnMacroLeft = findViewById(R.id.btnMacroLeft);
 
         stepRestricted.action.setOnClickListener(v -> startActivity(SetupState.appDetailsIntent(this)));
         stepAccessibility.action.setOnClickListener(v -> startActivity(SetupState.accessibilitySettingsIntent()));
 
         btnEdit.setOnClickListener(v -> toggleEditor());
-        findViewById(R.id.btnDefaults).setOnClickListener(v ->
-                startActivity(new Intent(this, DefaultsActivity.class)));
+        btnMacroLeft.setOnClickListener(v -> {
+            if (linked) newMacro();
+            else saveAs();
+        });
+        findViewById(R.id.btnLoad).setOnClickListener(v -> {
+            saveRunSettings();
+            startActivity(new Intent(this, LibraryActivity.class));
+        });
+        findViewById(R.id.btnMacroMore).setOnClickListener(this::showMacroMenu);
+        findViewById(R.id.btnRunMore).setOnClickListener(this::showRunMenu);
 
         setupRunSettings();
         setupBattery();
-        setupTools();
+        findViewById(R.id.btnLog).setOnClickListener(v -> startActivity(new Intent(this, LogActivity.class)));
+
+        if (savedInstanceState == null) onAppStart();
     }
 
     @Override
@@ -81,32 +108,236 @@ public class MainActivity extends AppCompatActivity {
         saveRunSettings();
     }
 
-    // ---- 실행 설정 ----
+    // ---- 앱 시작: 항상 새 매크로 ----
+
+    private void onAppStart() {
+        MacroService s = MacroService.get();
+        // 편집·실행 중에 첫 화면을 다시 연 것이면 그대로 둔다
+        if (s != null && (s.isEditorOpen() || s.getRunState() != MacroRunner.State.IDLE)) return;
+        if (store.hasUnsavedDraft()) {
+            Macro draft = store.loadCurrent();
+            MacroDialogs.stacked(this, getString(R.string.draft_title),
+                    getString(R.string.draft_msg, draft.steps.size(), MacroFiles.when(this, store.currentModified())),
+                    new String[]{getString(R.string.draft_save), getString(R.string.draft_continue), getString(R.string.draft_discard)},
+                    new Runnable[]{
+                            () -> MacroDialogs.saveAs(this, false, store, store.loadCurrent(), null, n -> renderMain()),
+                            null,
+                            () -> {
+                                store.startNew();
+                                renderMain();
+                            }},
+                    false);
+        } else {
+            store.startNew();
+        }
+    }
+
+    // ---- 매크로 카드 ----
+
+    private void newMacro() {
+        saveRunSettings();
+        MacroDialogs.beforeSwitch(this, store, () -> {
+            store.startNew();
+            renderMain();
+        });
+    }
+
+    private void saveAs() {
+        saveRunSettings();
+        MacroService s = MacroService.get();
+        if (s != null) s.flushEditor();
+        Macro current = store.loadCurrent();
+        String initial = linked ? getString(R.string.copy_name, current.name) : null;
+        MacroDialogs.saveAs(this, false, store, current, initial, n -> renderMain());
+    }
+
+    private void showMacroMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor, Gravity.END);
+        Menu m = menu.getMenu();
+        if (linked) {
+            m.add(0, 1, 0, R.string.menu_save_as);
+            m.add(0, 2, 0, R.string.menu_rename);
+        }
+        m.add(0, 3, 0, R.string.menu_export);
+        m.add(0, 4, 0, R.string.menu_defaults);
+        if (linked) m.add(0, 5, 0, R.string.menu_delete);
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1: saveAs(); break;
+                case 2: rename(); break;
+                case 3: exportCurrent(); break;
+                case 4: startActivity(new Intent(this, DefaultsActivity.class)); break;
+                case 5: deleteCurrent(); break;
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    private void rename() {
+        String id = store.linkedId();
+        if (id == null) return;
+        MacroDialogs.askName(this, false, R.string.rename_title, macro.name, null, R.string.save, name -> {
+            String other = store.findByName(name);
+            if (other != null && !other.equals(id)) {
+                MacroDialogs.confirm(this, false, getString(R.string.overwrite_title),
+                        getString(R.string.overwrite_msg, name), R.string.overwrite, () -> {
+                            store.delete(other);
+                            doRename(id, name);
+                        });
+            } else {
+                doRename(id, name);
+            }
+        });
+    }
+
+    private void doRename(String id, String name) {
+        try {
+            store.rename(id, name);
+        } catch (IOException e) {
+            Toast.makeText(this, getString(R.string.export_failed, e.getMessage()), Toast.LENGTH_LONG).show();
+        }
+        renderMain();
+    }
+
+    private void deleteCurrent() {
+        String id = store.linkedId();
+        if (id == null) return;
+        MacroDialogs.confirm(this, false, getString(R.string.delete_title),
+                getString(R.string.delete_msg, macro.name), R.string.delete, () -> {
+                    store.delete(id);
+                    Toast.makeText(this, R.string.deleted_macro, Toast.LENGTH_SHORT).show();
+                    renderMain();
+                });
+    }
+
+    // ---- 내보내기 (지금 매크로) ----
+
+    private final ActivityResultLauncher<String> exportLauncher =
+            registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"), this::exportTo);
+
+    private void exportCurrent() {
+        saveRunSettings();
+        MacroService s = MacroService.get();
+        if (s != null) s.flushEditor();
+        Macro current = store.loadCurrent();
+        exportLauncher.launch(MacroFiles.fileName(linked ? current.name : getString(R.string.macro_new_name)));
+    }
+
+    private void exportTo(Uri uri) {
+        if (uri == null) return;
+        try {
+            MacroFiles.write(this, uri, store.loadCurrent());
+            Toast.makeText(this, R.string.export_done, Toast.LENGTH_SHORT).show();
+        } catch (IOException e) {
+            Toast.makeText(this, getString(R.string.export_failed, e.getMessage()), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ---- 실행 설정 (이 매크로에 저장) ----
 
     private TextInputLayout fLoopCount, fTimeLimit;
-    private MaterialSwitch swDim, swBatch;
+    private MaterialSwitch swDim, swBatch, swInfinite;
+    private MaterialButtonToggleGroup endToggle;
+    private View repeatRow;
+    private boolean filling;
+    /** "1번부터 다시"로 바꿨을 때 처음 채울 횟수 */
+    private static final int DEFAULT_REPEAT = 2;
 
     private void setupRunSettings() {
         fLoopCount = findViewById(R.id.fLoopCount);
         fTimeLimit = findViewById(R.id.fTimeLimit);
         swDim = findViewById(R.id.swDim);
         swBatch = findViewById(R.id.swBatch);
-        RunPrefs p = RunPrefs.load(this);
-        fLoopCount.getEditText().setText(String.valueOf(p.loopCount));
-        fTimeLimit.getEditText().setText(String.valueOf(p.timeLimitMin));
-        swDim.setChecked(p.dimScreen);
-        swBatch.setChecked(p.batchFastTaps);
+        swInfinite = findViewById(R.id.swInfinite);
+        endToggle = findViewById(R.id.endToggle);
+        repeatRow = findViewById(R.id.repeatRow);
         swDim.setOnCheckedChangeListener((b, c) -> saveRunSettings());
         swBatch.setOnCheckedChangeListener((b, c) -> saveRunSettings());
+        swInfinite.setOnCheckedChangeListener((b, c) -> {
+            fLoopCount.setEnabled(!c);
+            saveRunSettings();
+        });
+        endToggle.addOnButtonCheckedListener((g, id, checked) -> {
+            if (!checked) return;
+            repeatRow.setVisibility(id == R.id.btnEndRepeat ? View.VISIBLE : View.GONE);
+            saveRunSettings();
+        });
     }
 
+    /**
+     * 저장 값(loopCount)과 화면의 대응: 1 = 멈추기, 2 이상 = 1번부터 다시 N번, 0 = 1번부터 다시 무제한.
+     */
+    private void fillRunSettings(RunSettings r) {
+        filling = true;
+        boolean repeat = r.loopCount != 1;
+        endToggle.check(repeat ? R.id.btnEndRepeat : R.id.btnEndStop);
+        repeatRow.setVisibility(repeat ? View.VISIBLE : View.GONE);
+        swInfinite.setChecked(r.loopCount == 0);
+        fLoopCount.setEnabled(r.loopCount != 0);
+        fLoopCount.getEditText().setText(String.valueOf(r.loopCount >= 2 ? r.loopCount : DEFAULT_REPEAT));
+        fTimeLimit.getEditText().setText(String.valueOf(r.timeLimitMin));
+        swDim.setChecked(r.dimScreen);
+        swBatch.setChecked(r.batchFastTaps);
+        filling = false;
+    }
+
+    private RunSettings readRunSettings() {
+        RunSettings r = macro.run.copy();
+        if (endToggle.getCheckedButtonId() != R.id.btnEndRepeat) {
+            r.loopCount = 1;
+        } else if (swInfinite.isChecked()) {
+            r.loopCount = 0;
+        } else {
+            int n = parseNonNegative(fLoopCount, r.loopCount >= 2 ? r.loopCount : DEFAULT_REPEAT);
+            if (n < 2) {
+                n = DEFAULT_REPEAT;
+                fLoopCount.getEditText().setText(String.valueOf(n));
+            }
+            r.loopCount = n;
+        }
+        r.timeLimitMin = parseNonNegative(fTimeLimit, r.timeLimitMin);
+        r.dimScreen = swDim.isChecked();
+        r.batchFastTaps = swBatch.isChecked();
+        return r;
+    }
+
+    /** 화면의 값을 지금 매크로에 저장. 편집기가 열려 있으면 편집기의 매크로에 넣는다. */
     private void saveRunSettings() {
-        RunPrefs p = RunPrefs.load(this);
-        p.loopCount = parseNonNegative(fLoopCount, p.loopCount);
-        p.timeLimitMin = parseNonNegative(fTimeLimit, p.timeLimitMin);
-        p.dimScreen = swDim.isChecked();
-        p.batchFastTaps = swBatch.isChecked();
-        p.save(this);
+        if (filling || macro == null || mainSection.getVisibility() != View.VISIBLE) return;
+        RunSettings r = readRunSettings();
+        if (same(r, macro.run)) return;
+        macro.run = r;
+        MacroService s = MacroService.get();
+        if (s == null || !s.applyRunSettings(r)) {
+            Macro current = store.loadCurrent();
+            current.run = r.copy();
+            store.saveCurrent(current);
+        }
+    }
+
+    private static boolean same(RunSettings a, RunSettings b) {
+        return a.loopCount == b.loopCount && a.timeLimitMin == b.timeLimitMin
+                && a.dimScreen == b.dimScreen && a.batchFastTaps == b.batchFastTaps;
+    }
+
+    private void showRunMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor, Gravity.END);
+        menu.getMenu().add(0, 1, 0, R.string.run_menu_reset);
+        menu.getMenu().add(0, 2, 0, R.string.run_menu_make_default);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) {
+                fillRunSettings(RunPrefs.load(this).toSettings());
+                saveRunSettings();
+                Toast.makeText(this, R.string.run_reset_done, Toast.LENGTH_SHORT).show();
+            } else {
+                saveRunSettings();
+                RunPrefs.of(readRunSettings()).save(this);
+                Toast.makeText(this, R.string.run_default_done, Toast.LENGTH_SHORT).show();
+            }
+            return true;
+        });
+        menu.show();
     }
 
     private static int parseNonNegative(TextInputLayout f, int fallback) {
@@ -141,62 +372,6 @@ public class MainActivity extends AppCompatActivity {
         boolean ignoring = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
         boolean dismissed = getPreferences(MODE_PRIVATE).getBoolean("batteryDismissed", false);
         findViewById(R.id.batteryCard).setVisibility(ignoring || dismissed ? View.GONE : View.VISIBLE);
-    }
-
-    // ---- 도구: 로그, 가져오기, 내보내기 ----
-
-    private final ActivityResultLauncher<String[]> importLauncher =
-            registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::importFrom);
-    private final ActivityResultLauncher<String> exportLauncher =
-            registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"), this::exportTo);
-
-    private void setupTools() {
-        findViewById(R.id.btnLog).setOnClickListener(v -> startActivity(new Intent(this, LogActivity.class)));
-        findViewById(R.id.btnImport).setOnClickListener(v ->
-                importLauncher.launch(new String[]{"application/json", "text/plain", "application/octet-stream"}));
-        findViewById(R.id.btnExport).setOnClickListener(v -> {
-            MacroService s = MacroService.get();
-            if (s != null) s.flushEditor();
-            exportLauncher.launch("tap-macro.json");
-        });
-    }
-
-    private void importFrom(Uri uri) {
-        if (uri == null) return;
-        try (InputStream in = getContentResolver().openInputStream(uri)) {
-            if (in == null) throw new IOException("열 수 없음");
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] chunk = new byte[8192];
-            int n;
-            while ((n = in.read(chunk)) > 0) {
-                buf.write(chunk, 0, n);
-                if (buf.size() > 5_000_000) throw new IOException("파일이 너무 큼");
-            }
-            DefaultsStore defaults = new DefaultsStore(this);
-            Macro macro = MacroJson.fromJson(buf.toString("UTF-8"), defaults.get(StepType.TAP));
-            // 편집 중이면 편집기의 매크로가 가져온 것을 덮어쓰지 않게 먼저 닫는다
-            MacroService s = MacroService.get();
-            if (s != null) s.closeEditor();
-            MacroStore store = new MacroStore(this, defaults);
-            store.requestSave(macro);
-            store.flush();
-            Toast.makeText(this, getString(R.string.import_done, macro.steps.size()), Toast.LENGTH_SHORT).show();
-            renderMain();
-        } catch (IOException | IllegalArgumentException e) {
-            Toast.makeText(this, getString(R.string.import_failed, e.getMessage()), Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void exportTo(Uri uri) {
-        if (uri == null) return;
-        Macro macro = new MacroStore(this, new DefaultsStore(this)).loadCurrent();
-        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-            if (out == null) throw new IOException("열 수 없음");
-            out.write(MacroJson.toJson(macro).getBytes(StandardCharsets.UTF_8));
-            Toast.makeText(this, R.string.export_done, Toast.LENGTH_SHORT).show();
-        } catch (IOException e) {
-            Toast.makeText(this, getString(R.string.export_failed, e.getMessage()), Toast.LENGTH_LONG).show();
-        }
     }
 
     private void render(SetupState state) {
@@ -245,12 +420,18 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderMain() {
         renderBattery();
-        MacroStore store = new MacroStore(this, new DefaultsStore(this));
-        Macro macro = store.loadCurrent();
-        macroSummary.setText(macro.steps.isEmpty()
-                ? getString(R.string.macro_empty)
-                : getString(R.string.macro_summary, macro.steps.size()));
         MacroService service = MacroService.get();
+        if (service != null) service.flushEditor(); // 편집 중인 내용이 파일에 반영되게
+        macro = store.loadCurrent();
+        linked = store.linkedId() != null;
+        macroName.setText(linked && !macro.name.isEmpty() ? macro.name : getString(R.string.macro_new_name));
+        macroStatus.setText(linked ? R.string.macro_status_autosaved : R.string.macro_status_unsaved);
+        macroSummary.setText(macro.steps.isEmpty()
+                ? getString(R.string.macro_detail_empty)
+                : getString(R.string.macro_detail, macro.steps.size(), MacroFiles.when(this, store.currentModified())));
+        btnMacroLeft.setText(linked ? R.string.btn_new_macro : R.string.btn_save_macro);
+        btnMacroLeft.setIconResource(linked ? R.drawable.ic_add : R.drawable.ic_save);
+        fillRunSettings(macro.run);
         boolean editing = service != null && service.isEditorOpen();
         btnEdit.setText(editing ? R.string.edit_close : R.string.edit_start);
         btnEdit.setIconResource(editing ? R.drawable.ic_close : R.drawable.ic_play);
@@ -266,6 +447,7 @@ public class MainActivity extends AppCompatActivity {
             service.closeEditor();
             renderMain();
         } else {
+            saveRunSettings();
             service.openEditor();
             // 매크로를 걸 앱 화면이 보이도록 이 화면은 뒤로 보낸다
             moveTaskToBack(true);

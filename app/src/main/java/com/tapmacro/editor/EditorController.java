@@ -7,6 +7,7 @@ import android.widget.ImageView;
 import android.widget.Toast;
 
 import com.tapmacro.DefaultsStore;
+import com.tapmacro.MacroDialogs;
 import com.tapmacro.MacroStore;
 import com.tapmacro.R;
 import com.tapmacro.RunPrefs;
@@ -101,11 +102,13 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         toolbar.addButton(R.drawable.ic_list, themed.getString(R.string.bar_list), v -> toggleList());
         toolbar.addButton(R.drawable.ic_eye, themed.getString(R.string.bar_display), v -> toggleDisplay());
         passButton = toolbar.addButton(R.drawable.ic_pan, themed.getString(R.string.bar_pass), v -> setPassThrough(!passThrough));
+        toolbar.addButton(R.drawable.ic_save, themed.getString(R.string.bar_save), v -> saveToLibrary());
         toolbar.addButton(R.drawable.ic_close, themed.getString(R.string.bar_close), v -> close());
 
         detail = new StepDetailPanel(themed, wm, this);
         list = new StepListPanel(themed, wm, this);
-        display = new DisplayPanel(themed, wm, prefs, markers::relayout);
+        display = new DisplayPanel(themed, wm, prefs, this::applyDisplay);
+        applyOpacity();
     }
 
     /** 닫힌 뒤 서비스에 알릴 것 */
@@ -122,6 +125,22 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         toolbar.show();
     }
 
+    /** 표시 옵션이 바뀌었을 때 */
+    private void applyDisplay() {
+        markers.relayout();
+        applyOpacity();
+    }
+
+    /** 툴바·마커·설정 창의 진하기 (창 단위 투명도) */
+    private void applyOpacity() {
+        toolbar.setRestingAlpha(prefs.barAlpha());
+        markerParams.alpha = prefs.barAlpha();
+        Overlays.setWindowAlpha(wm, markers, prefs.barAlpha());
+        detail.setPanelAlpha(prefs.panelAlpha());
+        list.setPanelAlpha(prefs.panelAlpha());
+        display.setPanelAlpha(prefs.panelAlpha());
+    }
+
     public boolean isOpen() {
         return open;
     }
@@ -132,6 +151,10 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         if (recording != null) {
             recording.cancel();
             recording = null;
+        }
+        if (eyedropperSession != null) {
+            eyedropperSession.dismiss();
+            eyedropperSession = null;
         }
         detail.hide();
         list.hide();
@@ -146,6 +169,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     public void onRunStateChanged(MacroRunner.State state) {
         if (!open) return;
+        markers.setPulsing(state == MacroRunner.State.RUNNING); // 일시정지 중에는 깜빡임도 멈춘다
         boolean nowRunning = state != MacroRunner.State.IDLE;
         if (nowRunning == running) return;
         running = nowRunning;
@@ -181,7 +205,15 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     // ---- 툴바 ----
 
+    /** 단계를 n개 더 넣을 수 있는지. 안 되면 알리고 false. */
+    private boolean roomFor(int n) {
+        if (macro.steps.size() + n <= Macro.MAX_STEPS) return true;
+        Toast.makeText(themed, themed.getString(R.string.too_many_steps, Macro.MAX_STEPS), Toast.LENGTH_LONG).show();
+        return false;
+    }
+
     private void addStep(StepType type) {
+        if (!roomFor(1)) return;
         ScreenInfo screen = ScreenInfo.of(themed);
         float cx = screen.width / 2f, cy = screen.height / 2f;
         // 같은 자리에 계속 쌓이지 않게, 선택한 단계 옆에 놓는다
@@ -229,6 +261,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     /** 선택한 단계 다음에(없으면 끝에) 끼워 넣고 선택 */
     private void insertStep(Step step) {
+        if (!roomFor(1)) return;
         int at = selected >= 0 && selected < macro.steps.size() ? selected + 1 : macro.steps.size();
         macro.steps.add(at, step);
         if (passThrough) setPassThrough(false); // 새 마커를 바로 끌 수 있게
@@ -239,9 +272,11 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     // ---- 녹화 ----
 
     private RecordSession recording;
+    private EyedropperSession eyedropperSession;
 
     private void startRecording() {
         if (recording != null || running) return;
+        if (!roomFor(1)) return;
         detail.hide();
         list.hide();
         display.hide();
@@ -266,6 +301,13 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
                 if (added.isEmpty()) {
                     Toast.makeText(themed, R.string.record_nothing, Toast.LENGTH_SHORT).show();
                     return;
+                }
+                int room = Macro.MAX_STEPS - macro.steps.size();
+                if (added.size() > room) {
+                    // 넘치는 뒤쪽은 버리고 알린다
+                    added = new ArrayList<>(added.subList(0, Math.max(0, room)));
+                    Toast.makeText(themed, themed.getString(R.string.too_many_steps, Macro.MAX_STEPS), Toast.LENGTH_LONG).show();
+                    if (added.isEmpty()) return;
                 }
                 int at = selected >= 0 ? selected + 1 : macro.steps.size();
                 macro.steps.addAll(at, added);
@@ -310,19 +352,24 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
                 result.unavailable();
                 return;
             }
-            new EyedropperSession(themed, wm, shot, x, y, new EyedropperSession.Result() {
+            eyedropperSession = new EyedropperSession(themed, wm, shot, x, y, new EyedropperSession.Result() {
                 @Override
                 public void picked(int px, int py, int rgb) {
+                    eyedropperSession = null;
+                    if (!open) return; // 편집기가 이미 닫힘: 지금 매크로를 건드리지 않는다
                     restore.run();
                     result.picked(px, py, rgb);
                 }
 
                 @Override
                 public void cancelled() {
+                    eyedropperSession = null;
+                    if (!open) return;
                     restore.run();
                     result.cancelled();
                 }
-            }).show();
+            });
+            eyedropperSession.show();
             Toast.makeText(themed, R.string.eyedropper_hint, Toast.LENGTH_SHORT).show();
         }), 200);
     }
@@ -357,7 +404,29 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             return;
         }
         saveNow();
-        runner.start(macro, RunPrefs.load(themed).toOptions(macro.steps.size()));
+        runner.start(macro, RunPrefs.options(macro.run, macro.steps.size()));
+    }
+
+    /** 💾: 목록에 있는 매크로면 바로 저장, 새 매크로면 이름을 묻는다 */
+    private void saveToLibrary() {
+        if (store.linkedId() != null) {
+            saveNow();
+            Toast.makeText(themed, themed.getString(R.string.saved_as, macro.name), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        stampScreen();
+        MacroDialogs.saveAs(themed, true, store, macro, null, name -> { });
+    }
+
+    /** 첫 화면에서 실행 설정을 바꿨을 때 (편집기가 들고 있는 매크로가 덮어쓰지 않게) */
+    public void applyRunSettings(com.tapmacro.model.RunSettings run) {
+        macro.run = run.copy();
+        saveNow();
+    }
+
+    /** 기다리던 자동 저장이 있으면 지금 쓴다 (바뀐 게 없으면 파일을 건드리지 않음) */
+    public void flushPending() {
+        store.flush();
     }
 
     /** 기다리지 않고 바로 저장 */
@@ -390,6 +459,12 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     @Override
     public void onMarkerMoved(int index) {
         onStepsChanged();
+    }
+
+    @Override
+    public void onMarkerTouch(boolean touching) {
+        // 마커를 잡고 있는 동안은 진하게
+        Overlays.setWindowAlpha(wm, markers, touching ? 1f : prefs.barAlpha());
     }
 
     @Override
@@ -465,7 +540,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     /** 고른 단계들을 복제해서 마지막으로 고른 단계 뒤에 순서대로 넣는다. */
     @Override
     public void duplicateSteps(List<Integer> indices) {
-        if (indices.isEmpty()) return;
+        if (indices.isEmpty() || !roomFor(indices.size())) return;
         List<Integer> sorted = new ArrayList<>(indices);
         Collections.sort(sorted);
         List<Step> copies = new ArrayList<>();

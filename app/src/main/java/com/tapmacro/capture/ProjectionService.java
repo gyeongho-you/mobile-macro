@@ -46,8 +46,14 @@ public class ProjectionService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (service == null) {
+            // 접근성 서비스가 꺼져 있으면 쓸 곳이 없다: 바로 돌려준다
+            mp.stop();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         ProjectionProbe.start(this, mp);
-        if (service != null) service.onProjectionResult(true);
+        service.onProjectionResult(true);
         return START_NOT_STICKY;
     }
 

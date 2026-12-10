@@ -151,12 +151,22 @@ final class StepListPanel {
         return frame.isAttachedToWindow();
     }
 
+    private float panelAlpha = 1f;
+
+    /** 설정 창 진하기 (표시 옵션) */
+    void setPanelAlpha(float alpha) {
+        panelAlpha = alpha;
+        params.alpha = alpha;
+        frame.setRestingAlpha(alpha);
+    }
+
     void show() {
         ScreenInfo screen = ScreenInfo.of(context);
         params.width = Math.min(Math.round(screen.width * 0.96f), Overlays.dp(context, 480));
         params.height = Math.round(screen.height * 0.45f);
         params.y = Overlays.dp(context, 24);
         refresh();
+        params.alpha = panelAlpha;
         if (frame.isAttachedToWindow()) wm.updateViewLayout(frame, params);
         else wm.addView(frame, params);
     }

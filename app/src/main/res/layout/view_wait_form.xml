@@ -43,6 +43,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_4"
+        android:maxLines="1"
         android:text="@string/pick_color" />
 
     <com.google.android.material.button.MaterialButtonToggleGroup
@@ -59,6 +60,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:maxLines="1"
             android:text="@string/wait_appear" />
 
         <com.google.android.material.button.MaterialButton
@@ -67,6 +69,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:maxLines="1"
             android:text="@string/wait_disappear" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
@@ -146,6 +149,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:maxLines="1"
             android:text="@string/timeout_stop" />
 
         <com.google.android.material.button.MaterialButton
@@ -154,6 +158,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:maxLines="1"
             android:text="@string/timeout_next" />
 
         <com.google.android.material.button.MaterialButton
@@ -162,6 +167,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:maxLines="1"
             android:text="@string/timeout_goto" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 

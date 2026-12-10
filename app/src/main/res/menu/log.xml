@@ -6,7 +6,12 @@
         android:title="@string/log_save"
         app:showAsAction="always" />
     <item
+        android:id="@+id/menuPerf"
+        android:checkable="true"
+        android:title="@string/perf_record"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/menuClear"
         android:title="@string/log_clear"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
 </menu>

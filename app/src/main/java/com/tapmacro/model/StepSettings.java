@@ -37,12 +37,23 @@ public class StepSettings {
 
     /** 범위를 벗어난 값을 바로잡는다 (불러온 JSON이나 사용자 입력에 대비). */
     public void normalize() {
-        if (repeatCount < 1) repeatCount = 1;
-        if (repeatIntervalMs < 0) repeatIntervalMs = 0;
-        if (delayMs < 0) delayMs = 0;
-        if (randomDelayMs < 0) randomDelayMs = 0;
-        if (durationMs < 1) durationMs = 1;
-        if (randomDurationMs < 0) randomDurationMs = 0;
+        // 상한은 입력 칸(SettingsForm)과 같다. 큰 값이 시간 계산에서 넘치지 않게 한다.
+        repeatCount = (int) clamp(repeatCount, 1, MAX_REPEAT);
+        repeatIntervalMs = clamp(repeatIntervalMs, 0, MAX_WAIT_MS);
+        delayMs = clamp(delayMs, 0, MAX_WAIT_MS);
+        randomDelayMs = clamp(randomDelayMs, 0, MAX_WAIT_MS);
+        durationMs = clamp(durationMs, 1, MAX_DURATION_MS);
+        randomDurationMs = clamp(randomDurationMs, 0, MAX_DURATION_MS);
         if (!(randomDistancePx >= 0)) randomDistancePx = 0; // NaN도 0으로
+        if (randomDistancePx > MAX_DISTANCE_PX) randomDistancePx = MAX_DISTANCE_PX;
+    }
+
+    public static final int MAX_REPEAT = 999_999;
+    public static final long MAX_WAIT_MS = 3_600_000;
+    public static final long MAX_DURATION_MS = 60_000;
+    public static final float MAX_DISTANCE_PX = 2_000;
+
+    private static long clamp(long v, long min, long max) {
+        return Math.max(min, Math.min(max, v));
     }
 }

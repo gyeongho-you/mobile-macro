@@ -4,19 +4,19 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.tapmacro.engine.RunOptions;
+import com.tapmacro.model.RunSettings;
 
-/** 전체 실행 설정 (첫 화면의 "실행 설정" 카드). 앱을 다시 켜도 유지. */
+/**
+ * 실행 설정의 기본값 (기본 설정 화면). 새 매크로가 이 값을 복사해 시작한다.
+ * 매크로마다의 실제 값은 Macro.run에 저장된다.
+ */
 public final class RunPrefs {
 
     private static final String PREFS = "run";
 
-    /** 전체 반복 횟수, 0 = 무한 */
     public int loopCount = 1;
-    /** 시간 제한(분), 0 = 없음 */
     public int timeLimitMin = 0;
-    /** 실행 중 화면 밝기 최저 */
     public boolean dimScreen = false;
-    /** 빠른 연타 묶음 */
     public boolean batchFastTaps = false;
 
     public static RunPrefs load(Context c) {
@@ -38,12 +38,30 @@ public final class RunPrefs {
                 .apply();
     }
 
+    public RunSettings toSettings() {
+        RunSettings s = new RunSettings();
+        s.loopCount = loopCount;
+        s.timeLimitMin = timeLimitMin;
+        s.dimScreen = dimScreen;
+        s.batchFastTaps = batchFastTaps;
+        return s;
+    }
+
+    public static RunPrefs of(RunSettings s) {
+        RunPrefs r = new RunPrefs();
+        r.loopCount = s.loopCount;
+        r.timeLimitMin = s.timeLimitMin;
+        r.dimScreen = s.dimScreen;
+        r.batchFastTaps = s.batchFastTaps;
+        return r;
+    }
+
     /** 전체 실행용 옵션 */
-    public RunOptions toOptions(int stepCount) {
+    public static RunOptions options(RunSettings s, int stepCount) {
         RunOptions o = RunOptions.all(stepCount);
-        o.loopCount = loopCount;
-        o.timeLimitMs = timeLimitMin * 60_000L;
-        o.batchFastTaps = batchFastTaps;
+        o.loopCount = s.loopCount;
+        o.timeLimitMs = s.timeLimitMin * 60_000L;
+        o.batchFastTaps = s.batchFastTaps;
         return o;
     }
 }

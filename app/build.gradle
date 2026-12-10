@@ -10,8 +10,8 @@ android {
         applicationId 'com.tapmacro'
         minSdk 24          // dispatchGesture()는 API 24(안드로이드 7.0)부터
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 2
+        versionName '0.2.0'
     }
 
     // 릴리스 서명 키는 저장소 밖에 둔다 (업데이트 덮어쓰기를 위해 키 하나로 고정).

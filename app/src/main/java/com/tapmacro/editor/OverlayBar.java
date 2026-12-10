@@ -22,6 +22,7 @@ import com.tapmacro.R;
 public final class OverlayBar {
 
     public final LinearLayout view;
+    private float restingAlpha = 1f;
     public final WindowManager.LayoutParams params;
     private final Context context;
     private final WindowManager wm;
@@ -31,7 +32,16 @@ public final class OverlayBar {
     public OverlayBar(Context context, WindowManager wm, int x, int y) {
         this.context = context;
         this.wm = wm;
-        view = new LinearLayout(context);
+        view = new LinearLayout(context) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent e) {
+                // 누르거나 끄는 동안은 진하게, 손을 떼면 다시 반투명
+                int a = e.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) setWindowAlpha(1f);
+                else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) setWindowAlpha(restingAlpha);
+                return super.dispatchTouchEvent(e);
+            }
+        };
         view.setOrientation(LinearLayout.HORIZONTAL);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setBackgroundResource(R.drawable.bg_overlay_bar);
@@ -99,7 +109,35 @@ public final class OverlayBar {
     }
 
     public void show() {
+        params.alpha = restingAlpha;
         if (!view.isAttachedToWindow()) wm.addView(view, params);
+    }
+
+    /** 손을 대지 않을 때의 투명도 (툴바·조작 막대) */
+    public void setRestingAlpha(float alpha) {
+        restingAlpha = alpha;
+        setWindowAlpha(alpha);
+    }
+
+    private void setWindowAlpha(float alpha) {
+        params.alpha = alpha;
+        if (view.isAttachedToWindow()) wm.updateViewLayout(view, params);
+    }
+
+    /** 맨 아래 얇은 진행 줄 (실행 중 조작 막대). 0~1000. */
+    public android.widget.ProgressBar addProgress() {
+        android.widget.ProgressBar p = new android.widget.ProgressBar(context, null,
+                android.R.attr.progressBarStyleHorizontal);
+        p.setMax(1000);
+        p.setProgressTintList(ColorStateList.valueOf(0xFF4CC38A));
+        p.setProgressBackgroundTintList(ColorStateList.valueOf(0x33FFFFFF));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Overlays.dp(context, 3));
+        lp.topMargin = Overlays.dp(context, 2);
+        p.setLayoutParams(lp);
+        p.setVisibility(View.GONE);
+        rows.addView(p);
+        return p;
     }
 
     public void hide() {

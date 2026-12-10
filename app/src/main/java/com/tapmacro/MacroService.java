@@ -204,12 +204,26 @@ public class MacroService extends AccessibilityService implements GestureSink {
         editor = null;
     }
 
+    /** 첫 화면에서 실행 설정을 바꿨을 때. 편집기가 들고 있는 매크로에도 반영해야 덮어쓰지 않는다. */
+    public boolean applyRunSettings(com.tapmacro.model.RunSettings run) {
+        if (editor == null || !editor.isOpen()) return false;
+        editor.applyRunSettings(run);
+        return true;
+    }
+
     public boolean isEditorOpen() {
         return editor != null && editor.isOpen();
     }
 
+    /** 조작 막대의 진행 표시용: 실행 구간과 지금 회차 */
+    private int runFirst, runTotal = 1, runLoop = 1, runLoopCount = 1;
+
     public boolean startMacro(Macro macro, RunOptions options) {
-        dimWhileRunning = RunPrefs.load(this).dimScreen;
+        runFirst = Math.max(0, options.start);
+        runTotal = Math.max(1, Math.min(options.end, macro.steps.size() - 1) - runFirst + 1);
+        runLoop = 1;
+        runLoopCount = options.loopCount;
+        dimWhileRunning = macro.run != null && macro.run.dimScreen;
         // Android 10 이하에서 색 대기가 있으면 먼저 화면 캡처 동의를 받는다
         if (Build.VERSION.SDK_INT < 30 && hasWaitStep(macro, options) && ProjectionProbe.active() == null) {
             pendingMacro = macro;
@@ -227,9 +241,13 @@ public class MacroService extends AccessibilityService implements GestureSink {
         RunOptions o = pendingOptions;
         pendingMacro = null;
         pendingOptions = null;
-        if (m == null) return;
+        if (m == null) {
+            // 기다리던 실행이 없으면 캡처를 붙잡고 있지 않는다 (알림·캐스트 아이콘이 남지 않게)
+            if (granted && runner.getState() == MacroRunner.State.IDLE) ProjectionService.stop(this);
+            return;
+        }
         if (granted) {
-            runner.start(m, o);
+            if (!runner.start(m, o)) ProjectionService.stop(this);
         } else {
             Toast.makeText(this, R.string.capture_denied, Toast.LENGTH_LONG).show();
             ProjectionService.stop(this);
@@ -270,6 +288,9 @@ public class MacroService extends AccessibilityService implements GestureSink {
                                 copy = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
                                 hw.recycle();
                             }
+                        } catch (RuntimeException | OutOfMemoryError e) {
+                            log("스포이드 화면 복사 실패: " + e.getMessage());
+                            copy = null;
                         } finally {
                             buffer.close();
                         }
@@ -297,7 +318,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
 
     /** 편집기가 들고 있는 매크로를 바로 저장 (내보내기 전 등) */
     public void flushEditor() {
-        if (editor != null) editor.saveNow();
+        if (editor != null) editor.flushPending();
     }
 
     public void pauseMacro() {
@@ -391,6 +412,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
     private final MacroRunner.Listener runnerListener = new MacroRunner.Listener() {
         @Override
         public void onStateChanged(MacroRunner.State state) {
+            if (state == MacroRunner.State.RUNNING) PerfMonitor.get(MacroService.this).start();
             if (state == MacroRunner.State.IDLE) overlay.hide();
             else overlay.show(state == MacroRunner.State.PAUSED, dimWhileRunning);
             if (editor != null) editor.onRunStateChanged(state);
@@ -400,13 +422,21 @@ public class MacroService extends AccessibilityService implements GestureSink {
         @Override
         public void onGesture(int stepIndex, int repeat, int repeatCount, PlannedGesture gesture) {
             overlay.setWaitRemaining(-1);
+            overlay.setProgress(stepIndex - runFirst + 1, runTotal, runLoop, runLoopCount);
             if (editor != null) editor.onGesture(stepIndex);
             if (uiListener != null) uiListener.onGesture(stepIndex, repeat, repeatCount, gesture);
         }
 
         @Override
+        public void onLoop(int loop, int loopCount) {
+            runLoop = loop;
+            runLoopCount = loopCount;
+        }
+
+        @Override
         public void onWait(int stepIndex, long remainingMs) {
             overlay.setWaitRemaining(remainingMs);
+            overlay.setProgress(stepIndex - runFirst + 1, runTotal, runLoop, runLoopCount);
             if (editor != null) editor.onGesture(stepIndex);
         }
 
@@ -421,6 +451,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
             else if (reason == MacroRunner.EndReason.TOO_MANY_CANCELS) msg = R.string.end_cancels;
             else if (reason == MacroRunner.EndReason.DISPATCH_FAILED) msg = R.string.end_dispatch_failed;
             if (msg != 0) Toast.makeText(MacroService.this, msg, Toast.LENGTH_LONG).show();
+            PerfMonitor.get(MacroService.this).stop(reason.name());
             if (uiListener != null) uiListener.onFinished(reason);
         }
 

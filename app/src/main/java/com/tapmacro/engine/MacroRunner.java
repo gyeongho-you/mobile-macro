@@ -409,6 +409,8 @@ public class MacroRunner {
             return;
         }
         final int gen = generation;
+        // 값은 불러올 때 1시간 이하로 맞추지만, 덧셈이 넘쳐 바로 다시 깨는 반복이 생기지 않게 한 번 더 막는다
+        delayMs = Math.max(0, Math.min(delayMs, MAX_DELAY_MS));
         final long dueAt = scheduler.now() + delayMs;
         pendingDueAt = dueAt;
         long wake = delayMs;
@@ -430,6 +432,9 @@ public class MacroRunner {
         }, wake);
     }
 
+    /** 한 번에 기다리는 최대 시간 (하루) */
+    static final long MAX_DELAY_MS = 24L * 60 * 60 * 1000;
+
     private void finish(EndReason reason) {
         if (state == State.RUNNING) activeElapsedMs += scheduler.elapsedRealtime() - runningSince;
         generation++;
@@ -437,6 +442,7 @@ public class MacroRunner {
         pendingAction = null;
         inFlight = false;
         currentBatch = null;
+        steps = new ArrayList<>(); // 끝난 뒤 단계 복사본을 들고 있지 않게
         setState(State.IDLE);
         listener.log("끝: " + reason);
         listener.onFinished(reason);

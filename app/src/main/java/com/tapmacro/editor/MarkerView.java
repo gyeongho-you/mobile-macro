@@ -25,7 +25,9 @@ import java.util.List;
 
 /**
  * 모든 마커를 화면 전체 크기 View 하나에 직접 그린다 (마커마다 View를 만들지 않음).
- * 마커: 동그라미 + 가운데 단계 번호. 스와이프는 시작점(번호) → 끝점(속 빈 동그라미 + 번호) 화살표.
+ * 마커: 속이 비치는 동그라미 + 가운데 십자(= 실제로 누르는 점) + 오른쪽 위 번호 꼬리표.
+ * 스와이프는 시작점 → 끝점(속 빈 동그라미) 화살표.
+ * 실행 중: 지금 단계는 초록 + 크게 + 숨 쉬듯 깜빡임, 끝난 단계는 흐리게 (전체 보기일 때).
  *
  * 편집 중: 마커를 끌어 옮기고, 짧게 누르면 선택, 길게 누르면 상세 설정.
  * 실행 중: 터치는 받지 않고(창이 FLAG_NOT_TOUCHABLE) 지금 단계만 강조한다.
@@ -43,6 +45,10 @@ public class MarkerView extends View {
 
         /** 빈 곳을 눌렀을 때 */
         void onEmptyTap();
+
+        /** 마커를 잡았을 때 true, 놓았을 때 false (창을 잠깐 진하게) */
+        default void onMarkerTouch(boolean touching) {
+        }
     }
 
     private final Callback callback;
@@ -68,6 +74,31 @@ public class MarkerView extends View {
     private final Paint badgeText = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint contrast = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint waitRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cross = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint crossShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint tag = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint tagText = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF tagRect = new android.graphics.RectF();
+    /** 끝난 단계 진하기 */
+    private static final float DONE_ALPHA = 0.35f;
+    /** 깜빡임: 한 주기를 PULSE_STEPS번에 나눠 PULSE_TICK_MS마다 다시 그린다 (매 프레임 그리지 않아 가볍다) */
+    private static final int PULSE_STEPS = 10;
+    private static final long PULSE_TICK_MS = 150;
+    /** 보이는 마커가 이보다 많으면 깜빡이지 않는다 (한 번 그리는 비용이 커서) */
+    private static final int PULSE_MAX_VISIBLE = 200;
+    private int pulsePhase;
+    private boolean pulsing;
+    private final Runnable pulseTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!pulsing || highlight < 0 || !isAttachedToWindow() || !pulseWorthIt()) return;
+            pulsePhase = (pulsePhase + 1) % PULSE_STEPS;
+            invalidate();
+            handler.postDelayed(this, PULSE_TICK_MS);
+        }
+    };
+    /** 번호 문자열 캐시 (그릴 때마다 만들지 않게) */
+    private String[] labels = new String[0];
     /** 색 대기 마커 바탕색 (호박색) */
     private final int colorWait = 0xFFB26A00;
     private final Path arrow = new Path();
@@ -128,6 +159,57 @@ public class MarkerView extends View {
         contrast.setStyle(Paint.Style.STROKE);
         contrast.setStrokeWidth(dp(1.5f));
         contrast.setColor(0x80000000); // 밝은 화면 위에서도 마커 가장자리가 보이게
+        cross.setStyle(Paint.Style.STROKE);
+        cross.setStrokeWidth(dp(1.5f));
+        cross.setStrokeCap(Paint.Cap.ROUND);
+        cross.setColor(0xFFFFFFFF);
+        crossShadow.setStyle(Paint.Style.STROKE);
+        crossShadow.setStrokeWidth(dp(3.5f));
+        crossShadow.setStrokeCap(Paint.Cap.ROUND);
+        crossShadow.setColor(0x99000000);
+        tagText.setColor(0xFFFFFFFF);
+        tagText.setTextAlign(Paint.Align.CENTER);
+        tagText.setTypeface(Typeface.DEFAULT_BOLD);
+        tagText.setTextSize(sp(11));
+    }
+
+    /** 마커가 안 보이거나(숨김) 너무 많으면 깜빡임을 건너뛴다 */
+    private boolean pulseWorthIt() {
+        if (prefs.runDisplay == OverlayPrefs.RunDisplay.HIDDEN) return false;
+        if (prefs.runDisplay == OverlayPrefs.RunDisplay.CURRENT) return true; // 하나만 그림
+        return steps.size() <= PULSE_MAX_VISIBLE;
+    }
+
+    /** 실행 중(일시정지 아님)에만 지금 단계를 깜빡인다. 화면이 꺼지면 실행이 일시정지되어 같이 멈춘다. */
+    public void setPulsing(boolean on) {
+        if (pulsing == on) return;
+        pulsing = on;
+        handler.removeCallbacks(pulseTick);
+        pulsePhase = 0;
+        if (on) handler.postDelayed(pulseTick, PULSE_TICK_MS);
+        invalidate();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        handler.removeCallbacks(pulseTick);
+        handler.removeCallbacks(longPress);
+    }
+
+    private String label(int index) {
+        if (index >= labels.length) {
+            String[] grown = new String[Math.max(index + 1, labels.length * 2)];
+            System.arraycopy(labels, 0, grown, 0, labels.length);
+            labels = grown;
+        }
+        if (labels[index] == null) labels[index] = String.valueOf(index + 1);
+        return labels[index];
+    }
+
+    /** 실행 중 끝난 단계인지 (전체 보기에서 흐리게) */
+    private boolean done(int index) {
+        return running && highlight >= 0 && index < highlight;
     }
 
     public void setScreenSize(int w, int h) {
@@ -151,7 +233,10 @@ public class MarkerView extends View {
 
     public void setRunning(boolean running) {
         this.running = running;
-        if (!running) highlight = -1;
+        if (!running) {
+            highlight = -1;
+            setPulsing(false);
+        }
         relayout();
     }
 
@@ -159,6 +244,11 @@ public class MarkerView extends View {
     public void setHighlight(int index) {
         if (highlight == index) return;
         highlight = index;
+        if (pulsing) {
+            handler.removeCallbacks(pulseTick);
+            pulsePhase = 0;
+            handler.postDelayed(pulseTick, PULSE_TICK_MS);
+        }
         if (prefs.runDisplay == OverlayPrefs.RunDisplay.CURRENT) relayout();
         else invalidate();
     }
@@ -193,7 +283,7 @@ public class MarkerView extends View {
             boolean isSel = g.members.contains(selected);
             boolean isRun = g.members.contains(highlight);
             Step firstStep = steps.get(first);
-            if (firstStep.type == StepType.WAIT_COLOR && firstStep.wait != null) {
+            if (firstStep.type == StepType.WAIT_COLOR && firstStep.wait != null && !(done(first) && !isRun)) {
                 // 색 대기: 바깥에 기다리는 색 고리 (검은 테두리로 어떤 배경에서도 보이게)
                 float rr = radius + dp(5);
                 waitRing.setColor(0xFF000000 | firstStep.wait.color);
@@ -201,8 +291,8 @@ public class MarkerView extends View {
                 canvas.drawCircle(g.x, g.y, rr + dp(2.5f), contrast);
                 canvas.drawCircle(g.x, g.y, rr - dp(2.5f), contrast);
             }
-            drawCircle(canvas, g.x, g.y, String.valueOf(first + 1), isSel, isRun, false,
-                    firstStep.type == StepType.WAIT_COLOR ? colorWait : colorPrimary);
+            drawCircle(canvas, g.x, g.y, label(first), isSel, isRun, false,
+                    firstStep.type == StepType.WAIT_COLOR ? colorWait : colorPrimary, done(first) && !isRun);
             if (g.members.size() > 1) drawBadge(canvas, g.x, g.y, "+" + (g.members.size() - 1));
         }
         canvas.restore();
@@ -227,7 +317,8 @@ public class MarkerView extends View {
 
     private void drawSwipe(Canvas canvas, Step s, int index) {
         boolean isRun = index == highlight;
-        line.setColor(isRun ? colorRun : colorPrimary);
+        boolean faded = done(index) && !isRun;
+        line.setColor(withAlpha(isRun ? colorRun : colorPrimary, faded ? DONE_ALPHA : 1f));
         canvas.drawLine(s.x1, s.y1, s.x2, s.y2, line);
         // 끝점 앞의 화살촉
         double angle = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
@@ -240,25 +331,38 @@ public class MarkerView extends View {
         arrow.moveTo(tipX, tipY);
         arrow.lineTo((float) (tipX - Math.cos(angle + 0.5) * wing), (float) (tipY - Math.sin(angle + 0.5) * wing));
         canvas.drawPath(arrow, line);
-        drawCircle(canvas, s.x2, s.y2, String.valueOf(index + 1), index == selected, isRun, true, colorPrimary);
+        drawCircle(canvas, s.x2, s.y2, label(index), index == selected, isRun, true, colorPrimary, faded);
     }
 
     private void drawCircle(Canvas canvas, float x, float y, String label,
-                            boolean isSelected, boolean isRun, boolean hollow, int baseColor) {
+                            boolean isSelected, boolean isRun, boolean hollow, int baseColor, boolean faded) {
         int main = isRun ? colorRun : baseColor;
+        float a = faded ? DONE_ALPHA : 1f;
         float r = isSelected ? radius * 1.15f : radius;
+        if (isRun) {
+            // 지금 단계: 크게 + 숨 쉬듯 (0 → 1 → 0)
+            float t = pulsing ? (float) Math.sin(Math.PI * pulsePhase / PULSE_STEPS) : 0f;
+            r = radius * (1.25f + 0.12f * t);
+            ring.setColor(withAlpha(colorRun, 0.5f * (1f - t)));
+            ring.setStrokeWidth(dp(3));
+            canvas.drawCircle(x, y, r + dp(4) + dp(6) * t, ring);
+        }
         if (hollow) {
-            fill.setColor(colorEndFill);
+            fill.setColor(withAlpha(colorEndFill, a * 0.6f));
             canvas.drawCircle(x, y, r * 0.85f, fill);
-            ring.setColor(main);
+            ring.setColor(withAlpha(main, a));
             ring.setStrokeWidth(dp(3));
             canvas.drawCircle(x, y, r * 0.85f, ring);
-            text.setColor(main);
         } else {
-            fill.setColor(main);
+            // 속이 비치는 동그라미: 밑의 버튼 글자가 보이게
+            fill.setColor(withAlpha(main, a * 0.35f));
             canvas.drawCircle(x, y, r, fill);
+            ring.setColor(withAlpha(main, a));
+            ring.setStrokeWidth(dp(3));
+            canvas.drawCircle(x, y, r - dp(1.5f), ring);
+            contrast.setAlpha(Math.round(0x80 * a));
             canvas.drawCircle(x, y, r + dp(0.75f), contrast);
-            text.setColor(isRun ? colorOnRun : colorOnPrimary);
+            contrast.setAlpha(0x80);
         }
         if (isSelected) {
             ring.setColor(colorSelectedRing);
@@ -268,11 +372,29 @@ public class MarkerView extends View {
             ring.setStrokeWidth(dp(2));
             canvas.drawCircle(x, y, r + dp(4.5f), ring);
         }
-        // 세 자리 번호도 동그라미 안에 들어가게 글자 크기를 줄인다
-        float base = getResources().getDimension(R.dimen.marker_text);
-        text.setTextSize(label.length() >= 3 ? base * 0.78f : base);
-        float ty = y - (text.descent() + text.ascent()) / 2f;
-        canvas.drawText(label, x, ty, text);
+        // 가운데 십자 = 실제로 누르는 점
+        float c = r * 0.35f;
+        crossShadow.setAlpha(Math.round(0x99 * a));
+        cross.setAlpha(Math.round(0xFF * a));
+        canvas.drawLine(x - c, y, x + c, y, crossShadow);
+        canvas.drawLine(x, y - c, x, y + c, crossShadow);
+        canvas.drawLine(x - c, y, x + c, y, cross);
+        canvas.drawLine(x, y - c, x, y + c, cross);
+        // 오른쪽 위 번호 꼬리표 (버튼 글자를 덜 가림)
+        float tw = tagText.measureText(label) + dp(8);
+        float th = dp(16);
+        float tx = x + r * 0.55f, ty = y - r * 0.55f - th;
+        tagRect.set(tx, ty, tx + Math.max(th, tw), ty + th);
+        tag.setColor(withAlpha(main, a));
+        canvas.drawRoundRect(tagRect, th / 2, th / 2, tag);
+        tagText.setAlpha(Math.round(0xFF * a));
+        canvas.drawText(label, tagRect.centerX(),
+                tagRect.centerY() - (tagText.descent() + tagText.ascent()) / 2f, tagText);
+    }
+
+    private static int withAlpha(int color, float a) {
+        int base = (color >>> 24) & 0xFF;
+        return (Math.round(base * Math.max(0f, Math.min(1f, a))) << 24) | (color & 0xFFFFFF);
     }
 
     private void drawBadge(Canvas canvas, float x, float y, String label) {
@@ -295,7 +417,10 @@ public class MarkerView extends View {
                 downY = y;
                 dragging = false;
                 longPressed = false;
-                if (down != null) handler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
+                if (down != null) {
+                    handler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
+                    callback.onMarkerTouch(true);
+                }
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (down == null || longPressed) return true;
@@ -308,6 +433,7 @@ public class MarkerView extends View {
                 return true;
             case MotionEvent.ACTION_UP:
                 handler.removeCallbacks(longPress);
+                if (down != null) callback.onMarkerTouch(false);
                 if (down == null) {
                     callback.onEmptyTap();
                 } else if (dragging) {
@@ -320,6 +446,7 @@ public class MarkerView extends View {
                 return true;
             case MotionEvent.ACTION_CANCEL:
                 handler.removeCallbacks(longPress);
+                if (down != null) callback.onMarkerTouch(false);
                 if (dragging && down != null) {
                     relayout();
                     callback.onMarkerMoved(down.index);

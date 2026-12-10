@@ -89,4 +89,74 @@ public class MacroJsonTest {
         assertEquals(7, MacroJson.settingsFromJson("{oops", fallback).repeatCount);
         assertEquals(7, MacroJson.settingsFromJson(null, fallback).repeatCount);
     }
+
+    @Test
+    public void clampsHugeAndBrokenValues() {
+        String json = ("{'steps':[{'type':'TAP','x1':NaN,'y1':1e30,'settings':{"
+                + "'repeatCount':2147483647,'repeatIntervalMs':9223372036854775807,"
+                + "'delayMs':9223372036854775807,'randomDelayMs':9223372036854775807,"
+                + "'durationMs':9223372036854775807,'randomDistancePx':1e30}}],"
+                + "'run':{'loopCount':-3,'timeLimitMin':99999999}}").replace('\'', '"');
+        Macro m = MacroJson.fromJson(json, new StepSettings());
+        Step s = m.steps.get(0);
+        assertEquals(0f, s.x1, 0f);
+        assertEquals(100_000f, s.y1, 0f);
+        assertEquals(StepSettings.MAX_REPEAT, s.settings.repeatCount);
+        assertEquals(StepSettings.MAX_WAIT_MS, s.settings.repeatIntervalMs);
+        assertEquals(StepSettings.MAX_WAIT_MS, s.settings.delayMs);
+        assertEquals(StepSettings.MAX_WAIT_MS, s.settings.randomDelayMs);
+        assertEquals(StepSettings.MAX_DURATION_MS, s.settings.durationMs);
+        assertEquals(StepSettings.MAX_DISTANCE_PX, s.settings.randomDistancePx, 0f);
+        assertEquals(0, m.run.loopCount);
+        assertEquals(9_999, m.run.timeLimitMin);
+        // 저장도 문제없어야 한다 (NaN이 남아 있으면 Gson이 예외)
+        assertNotNull(MacroJson.toJson(m));
+    }
+
+    @Test
+    public void rejectsTooManySteps() {
+        StringBuilder b = new StringBuilder("{'steps':[");
+        for (int i = 0; i <= Macro.MAX_STEPS; i++) {
+            if (i > 0) b.append(',');
+            b.append("{'type':'TAP','x1':1,'y1':1}");
+        }
+        b.append("]}");
+        String json = b.toString().replace('\'', '"');
+        assertThrows(IllegalArgumentException.class, () -> MacroJson.fromJson(json, new StepSettings()));
+    }
+
+    @Test
+    public void oldFileWithoutRunSettingsGetsDefaults() {
+        Macro m = MacroJson.fromJson("{\"steps\":[]}", new StepSettings());
+        assertNotNull(m.run);
+        assertEquals(1, m.run.loopCount);
+    }
+
+    @Test
+    public void oldFileUsesGivenRunDefaults() {
+        RunSettings prev = new RunSettings();
+        prev.loopCount = 0;
+        prev.dimScreen = true;
+        Macro m = MacroJson.fromJson("{\"steps\":[]}", new StepSettings(), prev);
+        assertEquals(0, m.run.loopCount);
+        assertEquals(true, m.run.dimScreen);
+        // 파일에 실행 설정이 있으면 그것을 쓴다
+        Macro withRun = MacroJson.fromJson("{\"steps\":[],\"run\":{\"loopCount\":3}}", new StepSettings(), prev);
+        assertEquals(3, withRun.run.loopCount);
+        assertEquals(false, withRun.run.dimScreen);
+    }
+
+    @Test
+    public void runSettingsRoundTrip() {
+        Macro m = new Macro();
+        m.name = "일일 퀘스트";
+        m.run.loopCount = 0;
+        m.run.timeLimitMin = 30;
+        m.run.dimScreen = true;
+        Macro back = MacroJson.fromJson(MacroJson.toJson(m), new StepSettings());
+        assertEquals("일일 퀘스트", back.name);
+        assertEquals(0, back.run.loopCount);
+        assertEquals(30, back.run.timeLimitMin);
+        assertEquals(true, back.run.dimScreen);
+    }
 }

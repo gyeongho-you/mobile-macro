@@ -27,11 +27,17 @@ public final class ScreenshotProbe implements ScreenProbe {
 
     @Override
     public void sample(int[] xs, int[] ys, Callback cb) {
+        final long requested = System.nanoTime();
         service.takeScreenshot(Display.DEFAULT_DISPLAY, ContextCompat.getMainExecutor(service),
                 new AccessibilityService.TakeScreenshotCallback() {
                     @Override
                     public void onSuccess(@NonNull AccessibilityService.ScreenshotResult result) {
+                        long received = System.nanoTime();
+                        long copied = received;
+                        long copyBytes = 0;
                         HardwareBuffer buffer = result.getHardwareBuffer();
+                        int[] colors = null;
+                        String error = null;
                         try {
                             Bitmap hw = Bitmap.wrapHardwareBuffer(buffer, result.getColorSpace());
                             if (hw == null) {
@@ -41,6 +47,8 @@ public final class ScreenshotProbe implements ScreenProbe {
                             // HARDWARE 비트맵은 픽셀을 직접 못 읽어서 소프트웨어 비트맵으로 복사
                             Bitmap sw = hw.copy(Bitmap.Config.ARGB_8888, false);
                             hw.recycle();
+                            copied = System.nanoTime();
+                            if (sw != null) copyBytes = sw.getAllocationByteCount();
                             if (sw == null) {
                                 cb.onError("화면 이미지 복사 실패", false);
                                 return;
@@ -52,10 +60,18 @@ public final class ScreenshotProbe implements ScreenProbe {
                                 out[i] = sw.getPixel(x, y);
                             }
                             sw.recycle();
-                            cb.onColors(out);
+                            colors = out;
+                        } catch (RuntimeException | OutOfMemoryError e) {
+                            // 메모리 부족·잘못된 버퍼: 서비스가 죽지 않게 이번 검사만 실패로 넘긴다
+                            error = String.valueOf(e.getMessage());
                         } finally {
                             buffer.close();
                         }
+                        // 성능 기록이 켜져 있을 때만 쌓인다
+                        com.tapmacro.PerfMonitor.get(service).recordProbe(
+                                (received - requested) / 1e6, (copied - received) / 1e6, copyBytes);
+                        if (colors != null) cb.onColors(colors);
+                        else if (error != null) cb.onError(error, false);
                     }
 
                     @Override

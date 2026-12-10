@@ -57,6 +57,17 @@ public final class Overlays {
         if (before != p.flags && view.isAttachedToWindow()) wm.updateViewLayout(view, p);
     }
 
+    /** 붙어 있는 창의 투명도를 바꾼다 (창 단위라 그리기 비용이 늘지 않는다) */
+    public static void setWindowAlpha(WindowManager wm, View view, float alpha) {
+        if (view == null) return;
+        android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (!(lp instanceof WindowManager.LayoutParams)) return;
+        WindowManager.LayoutParams p = (WindowManager.LayoutParams) lp;
+        if (p.alpha == alpha) return;
+        p.alpha = alpha;
+        if (view.isAttachedToWindow()) wm.updateViewLayout(view, p);
+    }
+
     public static void remove(WindowManager wm, View view) {
         if (view == null || !view.isAttachedToWindow()) return;
         try {
