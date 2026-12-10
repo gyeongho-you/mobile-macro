@@ -11,7 +11,7 @@ android {
         minSdk 24          // dispatchGesture()는 API 24(안드로이드 7.0)부터
         targetSdk 35
         versionCode 1
-        versionName '0.1'
+        versionName '0.1.0'
     }
 
     buildTypes {
