@@ -23,6 +23,10 @@ public final class OverlayPrefs {
     /** 선택한 단계와 앞뒤 2개씩만 보기 */
     public boolean nearSelectedOnly = false;
     public RunDisplay runDisplay = RunDisplay.CURRENT;
+    /** 녹화 전달 모드: 손을 뗀 뒤 같은 터치를 앱에 다시 보냄 (끄면 기록만) */
+    public boolean recordPassThrough = true;
+    /** 녹화: 이 거리(dp)보다 적게 움직이면 탭, 많으면 스와이프 */
+    public int recordTapSlopDp = 12;
 
     public static OverlayPrefs load(Context context) {
         SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -30,6 +34,8 @@ public final class OverlayPrefs {
         o.orderLines = p.getBoolean("orderLines", o.orderLines);
         o.groupOverlaps = p.getBoolean("groupOverlaps", o.groupOverlaps);
         o.nearSelectedOnly = p.getBoolean("nearSelectedOnly", o.nearSelectedOnly);
+        o.recordPassThrough = p.getBoolean("recordPassThrough", o.recordPassThrough);
+        o.recordTapSlopDp = Math.max(2, Math.min(64, p.getInt("recordTapSlopDp", o.recordTapSlopDp)));
         try {
             o.runDisplay = RunDisplay.valueOf(p.getString("runDisplay", o.runDisplay.name()));
         } catch (IllegalArgumentException ignored) {
@@ -44,6 +50,8 @@ public final class OverlayPrefs {
                 .putBoolean("groupOverlaps", groupOverlaps)
                 .putBoolean("nearSelectedOnly", nearSelectedOnly)
                 .putString("runDisplay", runDisplay.name())
+                .putBoolean("recordPassThrough", recordPassThrough)
+                .putInt("recordTapSlopDp", recordTapSlopDp)
                 .apply();
     }
 }

@@ -15,6 +15,8 @@ import com.tapmacro.engine.MacroRunner;
 import com.tapmacro.engine.RunOptions;
 import com.tapmacro.engine.ScreenProbe;
 import com.tapmacro.model.WaitCondition;
+import com.tapmacro.record.RecordConverter;
+import com.tapmacro.record.RecordedStroke;
 import android.view.View;
 import com.tapmacro.model.Macro;
 import com.tapmacro.model.Step;
@@ -44,6 +46,9 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         MacroRunner.State state();
 
         void sampleColor(int x, int y, ScreenProbe.Callback callback);
+
+        /** 녹화 전달 모드: 점들을 이은 경로로 제스처를 보낸다. 끝나면 done. */
+        void replay(List<float[]> points, long durationMs, Runnable done);
     }
 
     private final Context themed;
@@ -87,10 +92,12 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         toolbar.addButton(R.drawable.ic_tap, themed.getString(R.string.bar_add_tap), v -> addStep(StepType.TAP));
         toolbar.addButton(R.drawable.ic_swipe, themed.getString(R.string.bar_add_swipe), v -> addStep(StepType.SWIPE));
         toolbar.addButton(R.drawable.ic_wait, themed.getString(R.string.bar_add_wait), v -> addStep(StepType.WAIT_COLOR));
+        toolbar.addButton(R.drawable.ic_record, themed.getString(R.string.bar_record), v -> startRecording());
+        toolbar.addButton(R.drawable.ic_play, themed.getString(R.string.bar_run), v -> runAll());
+        toolbar.newRow(); // 9개를 한 줄에 두면 좁은 화면에서 잘림
         toolbar.addButton(R.drawable.ic_list, themed.getString(R.string.bar_list), v -> toggleList());
         toolbar.addButton(R.drawable.ic_eye, themed.getString(R.string.bar_display), v -> toggleDisplay());
         passButton = toolbar.addButton(R.drawable.ic_pan, themed.getString(R.string.bar_pass), v -> setPassThrough(!passThrough));
-        toolbar.addButton(R.drawable.ic_play, themed.getString(R.string.bar_run), v -> runAll());
         toolbar.addButton(R.drawable.ic_close, themed.getString(R.string.bar_close), v -> close());
 
         detail = new StepDetailPanel(themed, wm, this);
@@ -119,6 +126,10 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     public void close() {
         if (!open) return;
         open = false;
+        if (recording != null) {
+            recording.cancel();
+            recording = null;
+        }
         detail.hide();
         list.hide();
         display.hide();
@@ -197,7 +208,50 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         }
     }
 
-    // ---- 색 가져오기: 오버레이를 모두 숨긴 뒤 한 장 찍고 되돌린다 ----
+    // ---- 녹화 ----
+
+    private RecordSession recording;
+
+    private void startRecording() {
+        if (recording != null || running) return;
+        detail.hide();
+        list.hide();
+        display.hide();
+        toolbar.hide();
+        markers.setVisibility(View.INVISIBLE);
+        Overlays.setTouchable(wm, markers, markerParams, false);
+        recording = new RecordSession(themed, wm, prefs.recordPassThrough, new RecordSession.Host() {
+            @Override
+            public void replay(List<float[]> points, long durationMs, Runnable done) {
+                runner.replay(points, durationMs, done);
+            }
+
+            @Override
+            public void onRecordingFinished(List<RecordedStroke> strokes, long startedAt) {
+                recording = null;
+                List<Step> added = RecordConverter.convert(strokes, startedAt,
+                        Overlays.dp(themed, prefs.recordTapSlopDp),
+                        defaults.forNewStep(StepType.TAP), defaults.forNewStep(StepType.SWIPE));
+                markers.setVisibility(View.VISIBLE);
+                Overlays.setTouchable(wm, markers, markerParams, !passThrough);
+                toolbar.show();
+                if (added.isEmpty()) {
+                    Toast.makeText(themed, R.string.record_nothing, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                int at = selected >= 0 ? selected + 1 : macro.steps.size();
+                macro.steps.addAll(at, added);
+                select(at + added.size() - 1);
+                onStepsChanged();
+                Toast.makeText(themed, themed.getString(R.string.record_added, added.size()), Toast.LENGTH_SHORT).show();
+            }
+        });
+        recording.start();
+        Toast.makeText(themed, prefs.recordPassThrough ? R.string.record_started_pass : R.string.record_started_only,
+                Toast.LENGTH_LONG).show();
+    }
+
+    // ---- 색 가져오기:오버레이를 모두 숨긴 뒤 한 장 찍고 되돌린다 ----
 
     @Override
     public void pickColor(int x, int y, java.util.function.Consumer<Integer> onColor) {

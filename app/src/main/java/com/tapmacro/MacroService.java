@@ -166,6 +166,29 @@ public class MacroService extends AccessibilityService implements GestureSink {
             public void sampleColor(int x, int y, ScreenProbe.Callback callback) {
                 MacroService.this.sampleColor(x, y, callback);
             }
+
+            @Override
+            public void replay(java.util.List<float[]> points, long durationMs, Runnable done) {
+                Path path = new Path();
+                path.moveTo(points.get(0)[0], points.get(0)[1]);
+                for (int i = 1; i < points.size(); i++) path.lineTo(points.get(i)[0], points.get(i)[1]);
+                GestureDescription g = new GestureDescription.Builder()
+                        .addStroke(new GestureDescription.StrokeDescription(path, 0,
+                                Math.max(1, Math.min(durationMs, GesturePlanner.MAX_GESTURE_DURATION_MS))))
+                        .build();
+                boolean sent = dispatchGesture(g, new GestureResultCallback() {
+                    @Override
+                    public void onCompleted(GestureDescription d) {
+                        done.run();
+                    }
+
+                    @Override
+                    public void onCancelled(GestureDescription d) {
+                        done.run();
+                    }
+                }, null);
+                if (!sent) done.run();
+            }
         });
         editor.setOnClosed(() -> editor = null);
         editor.open();

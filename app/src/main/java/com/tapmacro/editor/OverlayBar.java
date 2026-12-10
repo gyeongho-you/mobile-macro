@@ -25,6 +25,8 @@ public final class OverlayBar {
     public final WindowManager.LayoutParams params;
     private final Context context;
     private final WindowManager wm;
+    private LinearLayout rows;
+    private LinearLayout row;
 
     public OverlayBar(Context context, WindowManager wm, int x, int y) {
         this.context = context;
@@ -41,6 +43,18 @@ public final class OverlayBar {
         params.x = x;
         params.y = y;
         addHandle();
+        rows = new LinearLayout(context);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        view.addView(rows);
+        newRow();
+    }
+
+    /** 버튼이 많을 때 다음 줄로 (좁은 화면에서도 툴바가 잘리지 않게) */
+    public void newRow() {
+        row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        rows.addView(row);
     }
 
     /** 아이콘 버튼을 추가하고 돌려준다. */
@@ -57,7 +71,7 @@ public final class OverlayBar {
         TooltipCompat.setTooltipText(b, label);
         b.setOnClickListener(onClick);
         b.setBackground(ContextCompat.getDrawable(context, android.R.drawable.list_selector_background));
-        view.addView(b);
+        row.addView(b);
         return b;
     }
 
@@ -69,7 +83,7 @@ public final class OverlayBar {
         int p = Overlays.dp(context, 8);
         t.setPadding(p, 0, p, 0);
         t.setVisibility(View.GONE);
-        view.addView(t);
+        row.addView(t);
         return t;
     }
 

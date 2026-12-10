@@ -157,6 +157,19 @@
     <string name="capture_denied">화면 캡처를 허용해야 색 대기 단계를 실행할 수 있어요</string>
     <string name="capture_needs_run">Android 10 이하에서는 매크로 실행 때 화면 캡처를 허용한 뒤에만 색을 읽을 수 있어요. 색을 직접 입력해 주세요.</string>
 
+    <!-- 5단계: 녹화 -->
+    <string name="bar_record">녹화</string>
+    <string name="record_stop">녹화 끝내기</string>
+    <string name="record_count_pass">녹화 중 · %1$d개</string>
+    <string name="record_count_only">기록만 · %1$d개</string>
+    <string name="record_started_pass">녹화 시작: 화면을 평소처럼 누르세요. 손을 뗀 뒤 앱에 전달돼요. 빨간 버튼으로 끝냅니다.</string>
+    <string name="record_started_only">녹화 시작 (기록만): 앱에는 전달되지 않아요. 빨간 버튼으로 끝냅니다.</string>
+    <string name="record_added">녹화한 단계 %1$d개를 추가했어요</string>
+    <string name="record_nothing">녹화한 터치가 없어요</string>
+    <string name="record_section">녹화</string>
+    <string name="record_pass">손을 뗀 뒤 앱에 전달 (끄면 기록만)</string>
+    <string name="record_tap_slop">이보다 적게 움직이면 탭: %1$ddp</string>
+
     <!-- 표시 옵션 -->
     <string name="display_title">표시 옵션</string>
     <string name="display_order_lines">순서 선 보기</string>

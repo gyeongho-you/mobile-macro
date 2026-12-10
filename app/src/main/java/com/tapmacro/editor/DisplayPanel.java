@@ -8,6 +8,8 @@ import android.view.WindowManager;
 
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.slider.Slider;
+import android.widget.TextView;
 import com.tapmacro.R;
 import com.tapmacro.ScreenInfo;
 
@@ -55,6 +57,24 @@ final class DisplayPanel {
             if (isChecked) apply.run();
         });
         content.findViewById(R.id.btnDisplayClose).setOnClickListener(v -> hide());
+
+        // 녹화 옵션
+        MaterialSwitch recordPass = content.findViewById(R.id.swRecordPass);
+        Slider slop = content.findViewById(R.id.sliderTapSlop);
+        TextView slopText = content.findViewById(R.id.txtTapSlop);
+        recordPass.setChecked(prefs.recordPassThrough);
+        int start = Math.max(4, Math.min(48, prefs.recordTapSlopDp / 2 * 2));
+        slop.setValue(start);
+        slopText.setText(context.getString(R.string.record_tap_slop, start));
+        recordPass.setOnCheckedChangeListener((b, c) -> {
+            prefs.recordPassThrough = c;
+            prefs.save(context);
+        });
+        slop.addOnChangeListener((s, value, fromUser) -> {
+            prefs.recordTapSlopDp = Math.round(value);
+            slopText.setText(context.getString(R.string.record_tap_slop, prefs.recordTapSlopDp));
+            prefs.save(context);
+        });
 
         params = Overlays.floating(0, WindowManager.LayoutParams.WRAP_CONTENT, false);
         params.gravity = Gravity.CENTER;
