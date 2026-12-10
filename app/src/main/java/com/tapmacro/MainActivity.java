@@ -1,15 +1,33 @@
 package com.tapmacro;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.textfield.TextInputLayout;
 import com.tapmacro.model.Macro;
+import com.tapmacro.model.MacroJson;
+import com.tapmacro.model.StepType;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 
 /**
  * 첫 화면.
@@ -44,13 +62,141 @@ public class MainActivity extends AppCompatActivity {
 
         btnEdit.setOnClickListener(v -> toggleEditor());
         findViewById(R.id.btnDefaults).setOnClickListener(v ->
-                startActivity(new android.content.Intent(this, DefaultsActivity.class)));
+                startActivity(new Intent(this, DefaultsActivity.class)));
+
+        setupRunSettings();
+        setupBattery();
+        setupTools();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         render(SetupState.check(this));
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        saveRunSettings();
+    }
+
+    // ---- 실행 설정 ----
+
+    private TextInputLayout fLoopCount, fTimeLimit;
+    private MaterialSwitch swDim, swBatch;
+
+    private void setupRunSettings() {
+        fLoopCount = findViewById(R.id.fLoopCount);
+        fTimeLimit = findViewById(R.id.fTimeLimit);
+        swDim = findViewById(R.id.swDim);
+        swBatch = findViewById(R.id.swBatch);
+        RunPrefs p = RunPrefs.load(this);
+        fLoopCount.getEditText().setText(String.valueOf(p.loopCount));
+        fTimeLimit.getEditText().setText(String.valueOf(p.timeLimitMin));
+        swDim.setChecked(p.dimScreen);
+        swBatch.setChecked(p.batchFastTaps);
+        swDim.setOnCheckedChangeListener((b, c) -> saveRunSettings());
+        swBatch.setOnCheckedChangeListener((b, c) -> saveRunSettings());
+    }
+
+    private void saveRunSettings() {
+        RunPrefs p = RunPrefs.load(this);
+        p.loopCount = parseNonNegative(fLoopCount, p.loopCount);
+        p.timeLimitMin = parseNonNegative(fTimeLimit, p.timeLimitMin);
+        p.dimScreen = swDim.isChecked();
+        p.batchFastTaps = swBatch.isChecked();
+        p.save(this);
+    }
+
+    private static int parseNonNegative(TextInputLayout f, int fallback) {
+        try {
+            int v = Integer.parseInt(String.valueOf(f.getEditText().getText()).trim());
+            return Math.max(0, v);
+        } catch (NumberFormatException e) {
+            f.getEditText().setText(String.valueOf(fallback));
+            return fallback;
+        }
+    }
+
+    // ---- 배터리 최적화 예외 (선택) ----
+
+    private void setupBattery() {
+        findViewById(R.id.btnBatteryAllow).setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.fromParts("package", getPackageName(), null)));
+            } catch (ActivityNotFoundException e) {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            }
+        });
+        findViewById(R.id.btnBatteryLater).setOnClickListener(v -> {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("batteryDismissed", true).apply();
+            findViewById(R.id.batteryCard).setVisibility(View.GONE);
+        });
+    }
+
+    private void renderBattery() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        boolean ignoring = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        boolean dismissed = getPreferences(MODE_PRIVATE).getBoolean("batteryDismissed", false);
+        findViewById(R.id.batteryCard).setVisibility(ignoring || dismissed ? View.GONE : View.VISIBLE);
+    }
+
+    // ---- 도구: 로그, 가져오기, 내보내기 ----
+
+    private final ActivityResultLauncher<String[]> importLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::importFrom);
+    private final ActivityResultLauncher<String> exportLauncher =
+            registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"), this::exportTo);
+
+    private void setupTools() {
+        findViewById(R.id.btnLog).setOnClickListener(v -> startActivity(new Intent(this, LogActivity.class)));
+        findViewById(R.id.btnImport).setOnClickListener(v ->
+                importLauncher.launch(new String[]{"application/json", "text/plain", "application/octet-stream"}));
+        findViewById(R.id.btnExport).setOnClickListener(v -> {
+            MacroService s = MacroService.get();
+            if (s != null) s.flushEditor();
+            exportLauncher.launch("tap-macro.json");
+        });
+    }
+
+    private void importFrom(Uri uri) {
+        if (uri == null) return;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IOException("열 수 없음");
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int n;
+            while ((n = in.read(chunk)) > 0) {
+                buf.write(chunk, 0, n);
+                if (buf.size() > 5_000_000) throw new IOException("파일이 너무 큼");
+            }
+            DefaultsStore defaults = new DefaultsStore(this);
+            Macro macro = MacroJson.fromJson(buf.toString("UTF-8"), defaults.get(StepType.TAP));
+            // 편집 중이면 편집기의 매크로가 가져온 것을 덮어쓰지 않게 먼저 닫는다
+            MacroService s = MacroService.get();
+            if (s != null) s.closeEditor();
+            MacroStore store = new MacroStore(this, defaults);
+            store.requestSave(macro);
+            store.flush();
+            Toast.makeText(this, getString(R.string.import_done, macro.steps.size()), Toast.LENGTH_SHORT).show();
+            renderMain();
+        } catch (IOException | IllegalArgumentException e) {
+            Toast.makeText(this, getString(R.string.import_failed, e.getMessage()), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void exportTo(Uri uri) {
+        if (uri == null) return;
+        Macro macro = new MacroStore(this, new DefaultsStore(this)).loadCurrent();
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) throw new IOException("열 수 없음");
+            out.write(MacroJson.toJson(macro).getBytes(StandardCharsets.UTF_8));
+            Toast.makeText(this, R.string.export_done, Toast.LENGTH_SHORT).show();
+        } catch (IOException e) {
+            Toast.makeText(this, getString(R.string.export_failed, e.getMessage()), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void render(SetupState state) {
@@ -98,6 +244,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void renderMain() {
+        renderBattery();
         MacroStore store = new MacroStore(this, new DefaultsStore(this));
         Macro macro = store.loadCurrent();
         macroSummary.setText(macro.steps.isEmpty()

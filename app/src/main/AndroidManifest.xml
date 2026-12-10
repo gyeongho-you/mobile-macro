@@ -19,6 +19,10 @@
         </activity>
 
         <activity
+            android:name=".LogActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".DefaultsActivity"
             android:exported="false" />
 

@@ -8,6 +8,11 @@ public interface Scheduler {
     /** 지금 시각 (ms, 단조 증가) */
     long now();
 
+    /** 실행 시간 제한용 시각. 기기가 잠들어 있던 시간도 포함 (앱: SystemClock.elapsedRealtime). */
+    default long elapsedRealtime() {
+        return now();
+    }
+
     /** delayMs 뒤에 task를 실행한다. */
     void post(Runnable task, long delayMs);
 

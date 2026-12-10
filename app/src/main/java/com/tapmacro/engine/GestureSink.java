@@ -16,6 +16,9 @@ public interface GestureSink {
      */
     boolean dispatch(PlannedGesture gesture, Result result);
 
+    /** 묶음 하나를 GestureDescription 하나로 보낸다. 취소되면 묶음 전체가 취소된다. */
+    boolean dispatchBatch(GestureBatch batch, Result result);
+
     /** 현재 실제 화면 너비(px) */
     int screenWidth();
 

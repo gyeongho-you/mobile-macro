@@ -57,6 +57,36 @@ public final class GesturePlanner {
         return step.settings.repeatIntervalMs + randomUpTo(step.settings.randomDelayMs);
     }
 
+    /** 묶음 대상이 되는 반복 간격 상한 (간격 + 랜덤 지연 최대값) */
+    public static final long BATCH_MAX_INTERVAL_MS = 300;
+
+    /** 이 단계를 묶어 보낼 수 있는지: 탭이고, 반복 간격이 짧을 때만 */
+    public static boolean batchable(Step step) {
+        return step.type == StepType.TAP
+                && step.settings.repeatIntervalMs + step.settings.randomDelayMs <= BATCH_MAX_INTERVAL_MS;
+    }
+
+    /**
+     * 남은 반복 중 최대 20개를 묶는다. 각 탭의 위치·시간·간격은 따로 랜덤.
+     * 전체 길이가 60초를 넘지 않게 자른다. 항상 1개 이상.
+     *
+     * @param ignoreDelay true면 탭 사이 간격 없이 바로 다음 탭
+     */
+    public GestureBatch planBatch(Step step, int maxCount, boolean ignoreDelay, int screenWidth, int screenHeight) {
+        GestureBatch b = new GestureBatch();
+        long t = 0;
+        int limit = Math.max(1, Math.min(maxCount, GestureBatch.MAX_STROKES));
+        for (int i = 0; i < limit; i++) {
+            PlannedGesture g = plan(step, screenWidth, screenHeight);
+            if (i > 0 && t + g.durationMs > MAX_GESTURE_DURATION_MS) break;
+            b.gestures.add(g);
+            b.startOffsetsMs.add(t);
+            // stroke가 겹치면 멀티터치가 되므로 최소 1ms 띄운다
+            t += g.durationMs + Math.max(1, ignoreDelay ? 0 : repeatInterval(step));
+        }
+        return b;
+    }
+
     /** [0, max] 범위의 균일한 정수. max가 0 이하면 0. */
     long randomUpTo(long max) {
         if (max <= 0) return 0;

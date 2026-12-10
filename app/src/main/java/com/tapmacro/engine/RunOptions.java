@@ -10,6 +10,12 @@ public class RunOptions {
     public boolean ignoreRepeat;
     /** 지연 무시: 단계 전 대기와 반복 사이 대기를 모두 0으로 */
     public boolean ignoreDelay;
+    /** 구간 전체 반복 횟수. 0이면 정지할 때까지 무한. */
+    public int loopCount = 1;
+    /** 실행 시간 제한 (ms, 일시정지한 시간은 빼고 셈). 0이면 없음. */
+    public long timeLimitMs;
+    /** 빠른 연타 묶음: 간격이 짧은 탭 반복을 제스처 하나에 여러 stroke로 */
+    public boolean batchFastTaps;
 
     public static RunOptions all(int stepCount) {
         RunOptions o = new RunOptions();

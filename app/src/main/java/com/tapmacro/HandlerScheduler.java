@@ -17,6 +17,11 @@ class HandlerScheduler implements Scheduler {
     }
 
     @Override
+    public long elapsedRealtime() {
+        return SystemClock.elapsedRealtime();
+    }
+
+    @Override
     public void post(Runnable task, long delayMs) {
         handler.postAtTime(task, token, SystemClock.uptimeMillis() + Math.max(0, delayMs));
     }

@@ -9,6 +9,7 @@ import android.widget.Toast;
 import com.tapmacro.DefaultsStore;
 import com.tapmacro.MacroStore;
 import com.tapmacro.R;
+import com.tapmacro.RunPrefs;
 import com.tapmacro.ScreenInfo;
 import com.tapmacro.engine.MacroRunner;
 import com.tapmacro.engine.RunOptions;
@@ -215,10 +216,11 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             return;
         }
         saveNow();
-        runner.start(macro, RunOptions.all(macro.steps.size()));
+        runner.start(macro, RunPrefs.load(themed).toOptions(macro.steps.size()));
     }
 
-    private void saveNow() {
+    /** 기다리지 않고 바로 저장 */
+    public void saveNow() {
         stampScreen();
         store.requestSave(macro);
         store.flush();

@@ -99,6 +99,35 @@
     <string name="row_pos_swipe">(%1$d, %2$d)→(%3$d, %4$d)</string>
     <string name="row_detail">%1$s · %2$d회 · 지연 %3$dms</string>
 
+    <!-- 3단계: 실행 설정·배터리·도구 -->
+    <string name="run_settings_title">실행 설정</string>
+    <string name="f_loop_count">전체 반복</string>
+    <string name="f_loop_count_help">0 = 정지할 때까지</string>
+    <string name="f_time_limit">시간 제한</string>
+    <string name="f_time_limit_help">0 = 없음, 일시정지 시간 제외</string>
+    <string name="unit_min">분</string>
+    <string name="sw_dim">실행 중 화면 밝기 최저</string>
+    <string name="sw_batch">빠른 연타 묶음</string>
+    <string name="sw_batch_help">간격 0.3초 이하인 탭 반복을 최대 20개씩 한 번에 보내 더 일정하게 누릅니다. 중간에 화면을 만지면 묶음 전체를 다시 보냅니다.</string>
+    <string name="battery_title">배터리 최적화 예외 (선택)</string>
+    <string name="battery_desc">오래 실행할 때 시스템이 앱을 멈추지 않게 합니다. 허용하지 않아도 쓸 수 있어요.</string>
+    <string name="battery_allow">허용하기</string>
+    <string name="battery_later">안 함</string>
+    <string name="tools_title">도구</string>
+    <string name="log_title">실행 로그</string>
+    <string name="log_save">파일로 저장</string>
+    <string name="log_clear">비우기</string>
+    <string name="log_empty">아직 로그가 없어요. 매크로를 실행하면 단계별 완료·취소·재시도가 기록됩니다 (최근 1000줄).</string>
+    <string name="import_macro">매크로 가져오기 (JSON)</string>
+    <string name="export_macro">매크로 내보내기 (JSON)</string>
+    <string name="import_done">단계 %1$d개를 가져왔어요</string>
+    <string name="import_failed">가져오지 못했어요: %1$s</string>
+    <string name="export_done">내보냈어요</string>
+    <string name="export_failed">저장하지 못했어요: %1$s</string>
+    <string name="end_time_limit">시간 제한이 되어 정지했어요</string>
+    <string name="end_cancels">화면 터치 등으로 계속 취소되어 정지했어요</string>
+    <string name="end_dispatch_failed">제스처를 보내지 못해 정지했어요. 접근성 서비스를 확인하세요.</string>
+
     <!-- 표시 옵션 -->
     <string name="display_title">표시 옵션</string>
     <string name="display_order_lines">순서 선 보기</string>

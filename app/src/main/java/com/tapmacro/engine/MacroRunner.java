@@ -10,12 +10,14 @@ import java.util.List;
  * 단계를 순서대로 실행한다.
  *
  * 흐름: 단계 전 대기 → 제스처 전송 → 완료 콜백 → (반복이 남았으면) 반복 간격 대기 → 제스처 ...
- * → 마지막 반복이 끝나면 다음 단계.
+ * → 마지막 반복이 끝나면 다음 단계 → 구간 끝 → (전체 반복이 남았으면) 구간 처음부터.
  *
  * - 취소(onCancelled)되면 같은 제스처를 잠시 뒤 다시 보낸다. 재시도는 반복 횟수에 넣지 않는다.
  *   사용자가 화면을 만지는 동안은 계속 취소되므로, 연속 취소가 상한을 넘으면 정지한다.
  * - 이미 보낸 제스처는 멈출 수 없다. 일시정지는 대기 중이면 즉시, 제스처 중이면 콜백이 온 뒤에 걸린다.
  *   남은 대기 시간은 저장했다가 이어하기 때 그대로 쓴다.
+ * - 시간 제한은 elapsedRealtime 기준, 일시정지한 시간은 빼고 센다. 대기 중에도 제한 시각이 되면 바로 끝낸다.
+ * - 빠른 연타 묶음이 켜져 있으면 간격이 짧은 탭 반복을 최대 20개씩 제스처 하나로 보낸다.
  * - 모든 메서드와 콜백은 Scheduler와 같은 스레드(메인 스레드)에서 호출해야 한다.
  */
 public class MacroRunner {
@@ -23,10 +25,12 @@ public class MacroRunner {
     public enum State { IDLE, RUNNING, PAUSED }
 
     public enum EndReason {
-        /** 구간의 마지막 단계까지 끝남 */
+        /** 구간의 마지막 단계까지(전체 반복까지) 끝남 */
         COMPLETED,
         /** stop() 호출 (정지 버튼, 볼륨 키 등) */
         STOPPED,
+        /** 시간 제한에 도달 */
+        TIME_LIMIT,
         /** 연속 취소가 상한을 넘음 */
         TOO_MANY_CANCELS,
         /** 제스처를 보내지 못함 (서비스가 끊긴 경우 등) */
@@ -38,6 +42,9 @@ public class MacroRunner {
 
         /** 제스처를 보내기 직전. repeat는 1부터. 실행 중 마커 강조 등에 쓴다. */
         default void onGesture(int stepIndex, int repeat, int repeatCount, PlannedGesture gesture) {}
+
+        /** 전체 반복의 새 회차 시작 (loop는 1부터, loopCount 0은 무한) */
+        default void onLoop(int loop, int loopCount) {}
 
         default void onFinished(EndReason reason) {}
 
@@ -63,9 +70,13 @@ public class MacroRunner {
     private int index;
     /** 현재 단계에서 완료된 반복 수 */
     private int repeatsDone;
+    /** 끝난 전체 반복 회차 수 */
+    private int loopsDone;
     private int consecutiveCancels;
 
     private PlannedGesture current;
+    /** 묶음으로 보내는 중이면 그 묶음, 아니면 null */
+    private GestureBatch currentBatch;
     private boolean inFlight;
 
     /** 예약됐거나(실행 중) 보관된(일시정지 중) 다음 동작 */
@@ -74,6 +85,11 @@ public class MacroRunner {
     private long pendingDueAt;
     /** 일시정지 중: 남은 대기 시간 */
     private long pendingRemainingMs;
+
+    /** 일시정지 전까지 쌓인 실행 시간 */
+    private long activeElapsedMs;
+    /** 마지막으로 RUNNING이 된 시각 (elapsedRealtime) */
+    private long runningSince;
 
     public MacroRunner(Scheduler scheduler, GestureSink sink, GesturePlanner planner) {
         this.scheduler = scheduler;
@@ -117,13 +133,20 @@ public class MacroRunner {
         options = opts;
         index = opts.start;
         repeatsDone = 0;
+        loopsDone = 0;
         consecutiveCancels = 0;
         inFlight = false;
         pendingAction = null;
+        activeElapsedMs = 0;
+        runningSince = scheduler.elapsedRealtime();
         setState(State.RUNNING);
         listener.log("시작: 단계 " + (opts.start + 1) + "~" + (opts.end + 1)
+                + (opts.loopCount == 1 ? "" : opts.loopCount == 0 ? ", 무한 반복" : ", 전체 " + opts.loopCount + "회")
+                + (opts.timeLimitMs > 0 ? ", 제한 " + (opts.timeLimitMs / 1000) + "초" : "")
                 + (opts.ignoreRepeat ? ", 반복 무시" : "")
-                + (opts.ignoreDelay ? ", 지연 무시" : ""));
+                + (opts.ignoreDelay ? ", 지연 무시" : "")
+                + (opts.batchFastTaps ? ", 연타 묶음" : ""));
+        if (opts.loopCount != 1) listener.onLoop(1, opts.loopCount);
         beginStep();
         return true;
     }
@@ -134,6 +157,7 @@ public class MacroRunner {
             scheduler.cancelAll();
             pendingRemainingMs = Math.max(0, pendingDueAt - scheduler.now());
         }
+        activeElapsedMs += scheduler.elapsedRealtime() - runningSince;
         // 제스처를 보내는 중이면 콜백에서 schedule()이 일시정지 상태를 보고 보관한다
         setState(State.PAUSED);
         listener.log("일시정지");
@@ -141,6 +165,7 @@ public class MacroRunner {
 
     public void resume() {
         if (state != State.PAUSED) return;
+        runningSince = scheduler.elapsedRealtime();
         setState(State.RUNNING);
         listener.log("이어하기");
         if (pendingAction != null) {
@@ -154,6 +179,12 @@ public class MacroRunner {
         finish(EndReason.STOPPED);
     }
 
+    /** 실행한 시간 (일시정지 제외) */
+    public long activeElapsedMs() {
+        if (state == State.RUNNING) return activeElapsedMs + scheduler.elapsedRealtime() - runningSince;
+        return activeElapsedMs;
+    }
+
     // ---- 내부 흐름 ----
 
     private void beginStep() {
@@ -164,7 +195,15 @@ public class MacroRunner {
 
     private void fireNewGesture() {
         Step step = steps.get(index);
-        current = planner.plan(step, sink.screenWidth(), sink.screenHeight());
+        int remaining = repeatCount(step) - repeatsDone;
+        if (options.batchFastTaps && remaining >= 2 && GesturePlanner.batchable(step)) {
+            currentBatch = planner.planBatch(step, remaining, options.ignoreDelay,
+                    sink.screenWidth(), sink.screenHeight());
+            current = currentBatch.gestures.get(0);
+        } else {
+            currentBatch = null;
+            current = planner.plan(step, sink.screenWidth(), sink.screenHeight());
+        }
         listener.onGesture(index, repeatsDone + 1, repeatCount(step), current);
         send();
     }
@@ -172,7 +211,7 @@ public class MacroRunner {
     private void send() {
         final int gen = generation;
         inFlight = true;
-        boolean sent = sink.dispatch(current, new GestureSink.Result() {
+        GestureSink.Result result = new GestureSink.Result() {
             @Override
             public void onCompleted() {
                 if (gen != generation) return;
@@ -186,19 +225,22 @@ public class MacroRunner {
                 inFlight = false;
                 onGestureCancelled();
             }
-        });
+        };
+        boolean sent = currentBatch != null
+                ? sink.dispatchBatch(currentBatch, result)
+                : sink.dispatch(current, result);
         if (!sent) {
             inFlight = false;
-            listener.log("제스처 전송 실패: " + current);
+            listener.log("제스처 전송 실패: " + describeCurrent());
             finish(EndReason.DISPATCH_FAILED);
         }
     }
 
     private void onGestureCompleted() {
         consecutiveCancels = 0;
-        repeatsDone++;
+        repeatsDone += currentBatch != null ? currentBatch.size() : 1;
         Step step = steps.get(index);
-        listener.log("완료: 단계 " + (index + 1) + " (" + repeatsDone + "/" + repeatCount(step) + ") " + current);
+        listener.log("완료: 단계 " + (index + 1) + " (" + repeatsDone + "/" + repeatCount(step) + ") " + describeCurrent());
 
         if (repeatsDone < repeatCount(step)) {
             long wait = options.ignoreDelay ? 0 : planner.repeatInterval(step);
@@ -207,10 +249,18 @@ public class MacroRunner {
         }
         index++;
         repeatsDone = 0;
-        if (index > options.end) {
-            finish(EndReason.COMPLETED);
-        } else {
+        if (index <= options.end) {
             beginStep();
+            return;
+        }
+        loopsDone++;
+        if (options.loopCount == 0 || loopsDone < options.loopCount) {
+            index = options.start;
+            listener.log("전체 반복 " + (loopsDone + 1) + (options.loopCount == 0 ? "" : "/" + options.loopCount));
+            listener.onLoop(loopsDone + 1, options.loopCount);
+            beginStep();
+        } else {
+            finish(EndReason.COMPLETED);
         }
     }
 
@@ -221,36 +271,68 @@ public class MacroRunner {
             finish(EndReason.TOO_MANY_CANCELS);
             return;
         }
-        listener.log("취소됨, 재시도 " + consecutiveCancels + "/" + MAX_CONSECUTIVE_CANCELS + ": " + current);
-        // 같은 제스처(같은 랜덤 값)를 다시 보낸다
+        listener.log("취소됨, 재시도 " + consecutiveCancels + "/" + MAX_CONSECUTIVE_CANCELS + ": " + describeCurrent());
+        // 같은 제스처(같은 랜덤 값)를 다시 보낸다. 묶음이면 묶음 전체.
         schedule(this::send, RETRY_DELAY_MS);
+    }
+
+    private String describeCurrent() {
+        return currentBatch != null ? currentBatch.toString() : String.valueOf(current);
     }
 
     private int repeatCount(Step step) {
         return options.ignoreRepeat ? 1 : Math.max(1, step.settings.repeatCount);
     }
 
-    /** 다음 동작을 예약한다. 일시정지 중이면 예약하지 않고 보관만 한다. */
+    private boolean timeUp() {
+        return options.timeLimitMs > 0 && activeElapsedMs() >= options.timeLimitMs;
+    }
+
+    /**
+     * 다음 동작을 예약한다. 일시정지 중이면 예약하지 않고 보관만 한다.
+     * 시간 제한이 대기 중에 끝나면 그 시각에 깨어나 실행을 끝낸다.
+     */
     private void schedule(Runnable action, long delayMs) {
         pendingAction = action;
         if (state == State.PAUSED) {
             pendingRemainingMs = delayMs;
             return;
         }
+        if (timeUp()) {
+            pendingAction = null;
+            listener.log("시간 제한 도달");
+            finish(EndReason.TIME_LIMIT);
+            return;
+        }
         final int gen = generation;
-        pendingDueAt = scheduler.now() + delayMs;
+        final long dueAt = scheduler.now() + delayMs;
+        pendingDueAt = dueAt;
+        long wake = delayMs;
+        if (options.timeLimitMs > 0) {
+            wake = Math.min(delayMs, Math.max(0, options.timeLimitMs - activeElapsedMs()));
+        }
         scheduler.post(() -> {
             if (gen != generation || state != State.RUNNING || pendingAction != action) return;
             pendingAction = null;
-            action.run();
-        }, delayMs);
+            long left = dueAt - scheduler.now();
+            if (left > 0) {
+                schedule(action, left); // 시간 제한 확인 때문에 일찍 깼음
+            } else if (timeUp()) {
+                listener.log("시간 제한 도달");
+                finish(EndReason.TIME_LIMIT);
+            } else {
+                action.run();
+            }
+        }, wake);
     }
 
     private void finish(EndReason reason) {
+        if (state == State.RUNNING) activeElapsedMs += scheduler.elapsedRealtime() - runningSince;
         generation++;
         scheduler.cancelAll();
         pendingAction = null;
         inFlight = false;
+        currentBatch = null;
         setState(State.IDLE);
         listener.log("끝: " + reason);
         listener.onFinished(reason);

@@ -12,10 +12,12 @@ import android.graphics.Path;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
+import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
 
 import com.tapmacro.editor.EditorController;
+import com.tapmacro.engine.GestureBatch;
 import com.tapmacro.engine.GesturePlanner;
 import com.tapmacro.engine.GestureSink;
 import com.tapmacro.engine.MacroRunner;
@@ -44,6 +46,8 @@ public class MacroService extends AccessibilityService implements GestureSink {
     private boolean debugLog;
     private boolean receiverRegistered;
     private EditorController editor;
+    /** 이번 실행 동안 화면 밝기를 최저로 */
+    private boolean dimWhileRunning;
 
     /** 서비스가 켜져 있으면 인스턴스, 꺼져 있으면 null */
     public static MacroService get() {
@@ -137,7 +141,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
         editor = new EditorController(this, new EditorController.Runner() {
             @Override
             public boolean start(Macro macro, RunOptions options) {
-                return runner.start(macro, options);
+                return startMacro(macro, options);
             }
 
             @Override
@@ -159,7 +163,13 @@ public class MacroService extends AccessibilityService implements GestureSink {
     }
 
     public boolean startMacro(Macro macro, RunOptions options) {
+        dimWhileRunning = RunPrefs.load(this).dimScreen;
         return runner.start(macro, options);
+    }
+
+    /** 편집기가 들고 있는 매크로를 바로 저장 (내보내기 전 등) */
+    public void flushEditor() {
+        if (editor != null) editor.saveNow();
     }
 
     public void pauseMacro() {
@@ -208,6 +218,28 @@ public class MacroService extends AccessibilityService implements GestureSink {
     }
 
     @Override
+    public boolean dispatchBatch(GestureBatch batch, Result result) {
+        GestureDescription.Builder b = new GestureDescription.Builder();
+        for (int i = 0; i < batch.size(); i++) {
+            PlannedGesture g = batch.gestures.get(i);
+            Path path = new Path();
+            path.moveTo(g.x1, g.y1);
+            b.addStroke(new GestureDescription.StrokeDescription(path, batch.startOffsetsMs.get(i), g.durationMs));
+        }
+        return dispatchGesture(b.build(), new GestureResultCallback() {
+            @Override
+            public void onCompleted(GestureDescription gestureDescription) {
+                result.onCompleted();
+            }
+
+            @Override
+            public void onCancelled(GestureDescription gestureDescription) {
+                result.onCancelled();
+            }
+        }, null);
+    }
+
+    @Override
     public int screenWidth() {
         return ScreenInfo.of(this).width;
     }
@@ -232,7 +264,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
         @Override
         public void onStateChanged(MacroRunner.State state) {
             if (state == MacroRunner.State.IDLE) overlay.hide();
-            else overlay.show(state == MacroRunner.State.PAUSED);
+            else overlay.show(state == MacroRunner.State.PAUSED, dimWhileRunning);
             if (editor != null) editor.onRunStateChanged(state);
             if (uiListener != null) uiListener.onStateChanged(state);
         }
@@ -245,6 +277,11 @@ public class MacroService extends AccessibilityService implements GestureSink {
 
         @Override
         public void onFinished(MacroRunner.EndReason reason) {
+            int msg = 0;
+            if (reason == MacroRunner.EndReason.TIME_LIMIT) msg = R.string.end_time_limit;
+            else if (reason == MacroRunner.EndReason.TOO_MANY_CANCELS) msg = R.string.end_cancels;
+            else if (reason == MacroRunner.EndReason.DISPATCH_FAILED) msg = R.string.end_dispatch_failed;
+            if (msg != 0) Toast.makeText(MacroService.this, msg, Toast.LENGTH_LONG).show();
             if (uiListener != null) uiListener.onFinished(reason);
         }
 
@@ -266,6 +303,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
     };
 
     private void log(String message) {
-        if (debugLog) Log.d(TAG, message);
+        RunLog.INSTANCE.add(message);
+        if (debugLog) Log.d(TAG, message); // 릴리스 빌드에서는 Logcat 출력 없음
     }
 }

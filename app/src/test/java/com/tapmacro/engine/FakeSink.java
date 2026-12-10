@@ -25,6 +25,18 @@ class FakeSink implements GestureSink {
         return true;
     }
 
+    final List<GestureBatch> batches = new ArrayList<>();
+
+    @Override
+    public boolean dispatchBatch(GestureBatch batch, Result result) {
+        if (failDispatch) return false;
+        if (pending != null) throw new AssertionError("이전 제스처가 끝나기 전에 새 제스처를 보냄");
+        batches.add(batch);
+        sentAt.add(clock.now());
+        pending = result;
+        return true;
+    }
+
     void complete() {
         Result r = pending;
         pending = null;
