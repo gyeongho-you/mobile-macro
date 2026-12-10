@@ -36,9 +36,12 @@ final class StepDetailPanel {
 
         void deleteSteps(List<Integer> indices);
 
-        /** 오버레이를 잠깐 숨기고 화면의 (x, y) 색을 읽는다. 실패하면 null. */
-        void pickColor(int x, int y, java.util.function.Consumer<Integer> onColor);
+        /** 스포이드: 오버레이를 숨기고 화면을 멈춘 채 위치·색을 고른다 ((x, y)에서 시작). */
+        void eyedropper(float x, float y, EyedropperSession.Result result);
     }
+
+    /** 스포이드로 고른 위치 (저장을 눌러야 단계에 적용). 없으면 null. */
+    private float[] pickedPos;
 
     private final Context context;
     private final WindowManager wm;
@@ -69,9 +72,20 @@ final class StepDetailPanel {
             Step s = single();
             if (s == null) return;
             hide(); // 창이 캡처에 찍히지 않게
-            host.pickColor(Math.round(s.x1), Math.round(s.y1), color -> {
-                if (color != null) waitForm.setColor(color);
-                attach();
+            float sx = pickedPos != null ? pickedPos[0] : s.x1, sy = pickedPos != null ? pickedPos[1] : s.y1;
+            host.eyedropper(sx, sy, new EyedropperSession.Result() {
+                @Override
+                public void picked(int x, int y, int rgb) {
+                    pickedPos = new float[]{x, y};
+                    waitForm.setColor(rgb);
+                    subtitle.setText(context.getString(R.string.detail_pos_tap_picked, x, y));
+                    attach();
+                }
+
+                @Override
+                public void cancelled() {
+                    attach();
+                }
             });
         });
         title = content.findViewById(R.id.detailTitle);
@@ -122,6 +136,7 @@ final class StepDetailPanel {
     }
 
     void showSingle(int index) {
+        pickedPos = null;
         targets = java.util.Collections.singletonList(index);
         Step s = host.steps().get(index);
         title.setText(context.getString(R.string.detail_title, index + 1, context.getString(typeName(s.type))));
@@ -143,6 +158,7 @@ final class StepDetailPanel {
     }
 
     void showBulk(List<Integer> indices) {
+        pickedPos = null;
         if (indices.isEmpty()) return;
         if (indices.size() == 1) {
             showSingle(indices.get(0));
@@ -191,7 +207,12 @@ final class StepDetailPanel {
     private boolean save() {
         List<Step> steps = host.steps();
         if (targets.size() == 1 && steps.get(targets.get(0)).type == StepType.WAIT_COLOR) {
-            if (!waitForm.readInto(steps.get(targets.get(0)), steps)) return false;
+            Step w = steps.get(targets.get(0));
+            if (!waitForm.readInto(w, steps)) return false;
+            if (pickedPos != null) {
+                w.x1 = w.x2 = pickedPos[0];
+                w.y1 = w.y2 = pickedPos[1];
+            }
         } else if (targets.size() == 1) {
             StepSettings edited = steps.get(targets.get(0)).settings.copy();
             if (!form.readInto(edited)) return false;

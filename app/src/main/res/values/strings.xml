@@ -131,10 +131,18 @@
     <!-- 4단계: 색 대기 -->
     <string name="type_wait">색 대기</string>
     <string name="bar_add_wait">색 대기 추가</string>
-    <string name="wait_added_hint">색 대기 단계를 추가했어요. 동그라미를 검사할 위치로 끌고, 길게 눌러 \'화면에서 색 가져오기\'를 하세요.</string>
+    <string name="wait_added">색 대기 추가: #%1$06X (%2$d, %3$d). 다음에 누를 단계를 이어서 추가하세요.</string>
     <string name="f_wait_color">기다릴 색</string>
-    <string name="pick_color">이 위치의 지금 화면 색 가져오기</string>
-    <string name="pick_color_failed">색을 읽지 못했어요: %1$s</string>
+    <string name="pick_color">스포이드로 위치·색 고르기</string>
+    <string name="eyedropper_hint">화면이 멈췄어요. 원하는 곳을 짚은 뒤 끌면 천천히(1/4) 움직여요. 화살표로 1픽셀씩 맞추고 ✓를 누르세요.</string>
+    <string name="nudge_left">왼쪽으로 1픽셀</string>
+    <string name="nudge_up">위로 1픽셀</string>
+    <string name="nudge_down">아래로 1픽셀</string>
+    <string name="nudge_right">오른쪽으로 1픽셀</string>
+    <string name="eyedropper_ok">이 위치·색으로</string>
+    <string name="eyedropper_info">#%1$06X (%2$d, %3$d)</string>
+    <string name="eyedropper_unavailable">스포이드는 Android 11 이상에서 쓸 수 있어요. 색 코드를 직접 입력해 주세요.</string>
+    <string name="detail_pos_tap_picked">위치 (%1$d, %2$d) · 저장하면 적용</string>
     <string name="wait_appear">이 색이 될 때까지</string>
     <string name="wait_disappear">이 색이 아닐 때까지</string>
     <string name="f_wait_tolerance">허용 차이 (0~255)</string>

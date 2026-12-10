@@ -27,7 +27,14 @@ public final class MacroJson {
     public static Macro fromJson(String json, StepSettings defaults) {
         Macro macro;
         try {
-            macro = GSON.fromJson(json, Macro.class);
+            com.google.gson.JsonElement root = com.google.gson.JsonParser.parseString(json);
+            if (root == null || root.isJsonNull()) throw new IllegalArgumentException("빈 파일");
+            // 다른 앱의 JSON도 Gson은 오류 없이 빈 매크로로 읽어 버린다. 단계 목록이 없으면 거부한다.
+            if (!root.isJsonObject() || !root.getAsJsonObject().has("steps")
+                    || !root.getAsJsonObject().get("steps").isJsonArray()) {
+                throw new IllegalArgumentException("Tap Macro 매크로 파일이 아님");
+            }
+            macro = GSON.fromJson(root, Macro.class);
         } catch (JsonParseException e) {
             throw new IllegalArgumentException("JSON 형식이 잘못됨: " + e.getMessage(), e);
         }

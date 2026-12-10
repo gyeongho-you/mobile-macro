@@ -47,6 +47,9 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
         void sampleColor(int x, int y, ScreenProbe.Callback callback);
 
+        /** 스포이드용 화면 한 장. 못 찍으면(Android 10 이하 등) null. */
+        void captureScreen(java.util.function.Consumer<android.graphics.Bitmap> callback);
+
         /** 녹화 전달 모드: 점들을 이은 경로로 제스처를 보낸다. 끝나면 done. */
         void replay(List<float[]> points, long durationMs, Runnable done);
     }
@@ -188,24 +191,49 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             cx = Math.min(screen.width - 1, s.x1 + off);
             cy = Math.min(screen.height - 1, s.y1 + off);
         }
+        if (type == StepType.WAIT_COLOR) {
+            // 색 대기는 스포이드로 위치와 색을 한 번에 고른 뒤 만든다
+            final float fx = cx, fy = cy;
+            eyedropper(cx, cy, new EyedropperSession.Result() {
+                @Override
+                public void picked(int x, int y, int rgb) {
+                    WaitCondition c = new WaitCondition();
+                    c.color = rgb;
+                    insertStep(Step.waitColor(x, y, defaults.forNewStep(StepType.TAP), c));
+                    Toast.makeText(themed, themed.getString(R.string.wait_added, rgb, x, y), Toast.LENGTH_SHORT).show();
+                }
+
+                @Override
+                public void cancelled() {
+                    // 만들지 않음
+                }
+
+                @Override
+                public void unavailable() {
+                    // Android 10 이하: 가운데에 만들고 색은 직접 입력
+                    insertStep(Step.waitColor(fx, fy, defaults.forNewStep(StepType.TAP), new WaitCondition()));
+                }
+            });
+            return;
+        }
         Step step;
         if (type == StepType.SWIPE) {
             float len = Math.min(screen.width, screen.height) * 0.25f;
             float endY = cy - len >= 0 ? cy - len : Math.min(screen.height - 1, cy + len);
             step = Step.swipe(cx, cy, cx, endY, defaults.forNewStep(StepType.SWIPE));
-        } else if (type == StepType.WAIT_COLOR) {
-            step = Step.waitColor(cx, cy, defaults.forNewStep(StepType.TAP), new WaitCondition());
         } else {
             step = Step.tap(cx, cy, defaults.forNewStep(StepType.TAP));
         }
-        int at = selected >= 0 ? selected + 1 : macro.steps.size(); // 선택한 단계 다음에 끼워 넣기
+        insertStep(step);
+    }
+
+    /** 선택한 단계 다음에(없으면 끝에) 끼워 넣고 선택 */
+    private void insertStep(Step step) {
+        int at = selected >= 0 && selected < macro.steps.size() ? selected + 1 : macro.steps.size();
         macro.steps.add(at, step);
         if (passThrough) setPassThrough(false); // 새 마커를 바로 끌 수 있게
         select(at);
         onStepsChanged();
-        if (type == StepType.WAIT_COLOR) {
-            Toast.makeText(themed, R.string.wait_added_hint, Toast.LENGTH_LONG).show();
-        }
     }
 
     // ---- 녹화 ----
@@ -251,11 +279,12 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
                 Toast.LENGTH_LONG).show();
     }
 
-    // ---- 색 가져오기:오버레이를 모두 숨긴 뒤 한 장 찍고 되돌린다 ----
+    // ---- 스포이드: 오버레이를 모두 숨긴 뒤 한 장 찍어 멈추고, 짚은 점의 위치·색을 고른다 ----
 
     @Override
-    public void pickColor(int x, int y, java.util.function.Consumer<Integer> onColor) {
+    public void eyedropper(float x, float y, EyedropperSession.Result result) {
         markers.setVisibility(View.INVISIBLE);
+        Overlays.setTouchable(wm, markers, markerParams, false);
         toolbar.hide();
         boolean listWasShown = list.isShown();
         boolean displayWasShown = display.isShown();
@@ -264,24 +293,37 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         Runnable restore = () -> {
             if (!open) return;
             markers.setVisibility(View.VISIBLE);
+            Overlays.setTouchable(wm, markers, markerParams, !passThrough && !running);
             if (!running) toolbar.show();
             if (listWasShown) list.show();
             if (displayWasShown) display.show();
         };
-        // 창이 실제로 사라진 화면이 그려질 때까지 조금 기다린다
-        markers.postDelayed(() -> runner.sampleColor(x, y, new ScreenProbe.Callback() {
-            @Override
-            public void onColors(int[] argb) {
-                restore.run();
-                onColor.accept(argb[0] & 0xFFFFFF);
+        // 창이 실제로 사라진 화면이 그려질 때까지 조금 기다린 뒤 찍는다
+        markers.postDelayed(() -> runner.captureScreen(shot -> {
+            if (!open) {
+                if (shot != null) shot.recycle();
+                return;
             }
+            if (shot == null) {
+                restore.run();
+                Toast.makeText(themed, R.string.eyedropper_unavailable, Toast.LENGTH_LONG).show();
+                result.unavailable();
+                return;
+            }
+            new EyedropperSession(themed, wm, shot, x, y, new EyedropperSession.Result() {
+                @Override
+                public void picked(int px, int py, int rgb) {
+                    restore.run();
+                    result.picked(px, py, rgb);
+                }
 
-            @Override
-            public void onError(String reason, boolean fatal) {
-                restore.run();
-                Toast.makeText(themed, themed.getString(R.string.pick_color_failed, reason), Toast.LENGTH_LONG).show();
-                onColor.accept(null);
-            }
+                @Override
+                public void cancelled() {
+                    restore.run();
+                    result.cancelled();
+                }
+            }).show();
+            Toast.makeText(themed, R.string.eyedropper_hint, Toast.LENGTH_SHORT).show();
         }), 200);
     }
 

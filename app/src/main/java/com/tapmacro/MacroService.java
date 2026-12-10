@@ -168,6 +168,11 @@ public class MacroService extends AccessibilityService implements GestureSink {
             }
 
             @Override
+            public void captureScreen(java.util.function.Consumer<android.graphics.Bitmap> callback) {
+                MacroService.this.captureScreen(callback);
+            }
+
+            @Override
             public void replay(java.util.List<float[]> points, long durationMs, Runnable done) {
                 Path path = new Path();
                 path.moveTo(points.get(0)[0], points.get(0)[1]);
@@ -241,6 +246,42 @@ public class MacroService extends AccessibilityService implements GestureSink {
     /** 화면의 한 점 색 읽기 (편집기의 "화면에서 색 가져오기") */
     public void sampleColor(int x, int y, ScreenProbe.Callback callback) {
         probe.sample(new int[]{x}, new int[]{y}, callback);
+    }
+
+    /**
+     * 스포이드용: 화면 전체를 픽셀을 읽을 수 있는 비트맵으로 한 장 (Android 11+).
+     * 10 이하이거나 실패하면 null.
+     */
+    public void captureScreen(java.util.function.Consumer<android.graphics.Bitmap> callback) {
+        if (Build.VERSION.SDK_INT < 30) {
+            callback.accept(null);
+            return;
+        }
+        takeScreenshot(android.view.Display.DEFAULT_DISPLAY, ContextCompat.getMainExecutor(this),
+                new TakeScreenshotCallback() {
+                    @Override
+                    public void onSuccess(ScreenshotResult result) {
+                        android.hardware.HardwareBuffer buffer = result.getHardwareBuffer();
+                        android.graphics.Bitmap copy = null;
+                        try {
+                            android.graphics.Bitmap hw = android.graphics.Bitmap.wrapHardwareBuffer(
+                                    buffer, result.getColorSpace());
+                            if (hw != null) {
+                                copy = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                                hw.recycle();
+                            }
+                        } finally {
+                            buffer.close();
+                        }
+                        callback.accept(copy);
+                    }
+
+                    @Override
+                    public void onFailure(int errorCode) {
+                        log("스포이드 화면 캡처 실패: " + errorCode);
+                        callback.accept(null);
+                    }
+                });
     }
 
     /** Android 11+는 takeScreenshot, 10 이하는 동의받은 MediaProjection */

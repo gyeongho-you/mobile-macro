@@ -72,6 +72,17 @@ public class MacroJsonTest {
     }
 
     @Test
+    public void rejectsOtherAppsJsonInsteadOfReadingEmptyMacro() {
+        // 다른 오토클릭커의 규칙 파일 모양: 오류 없이 빈 매크로가 되어 현재 매크로를 지우면 안 된다
+        assertThrows(IllegalArgumentException.class, () -> MacroJson.fromJson(
+                "{\"Schema\":3,\"appVersion\":62,\"configList\":[{\"name\":\"Rule 3\",\"config\":\"[]\"}],\"type\":0}",
+                defaults));
+        assertThrows(IllegalArgumentException.class, () -> MacroJson.fromJson("{}", defaults));
+        assertThrows(IllegalArgumentException.class, () -> MacroJson.fromJson("[]", defaults));
+        assertThrows(IllegalArgumentException.class, () -> MacroJson.fromJson("{\"steps\":5}", defaults));
+    }
+
+    @Test
     public void badSettingsJsonFallsBack() {
         StepSettings fallback = new StepSettings();
         fallback.repeatCount = 7;
