@@ -1,0 +1,273 @@
+package com.tapmacro.engine;
+
+import com.tapmacro.model.Macro;
+import com.tapmacro.model.Step;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 단계를 순서대로 실행한다.
+ *
+ * 흐름: 단계 전 대기 → 제스처 전송 → 완료 콜백 → (반복이 남았으면) 반복 간격 대기 → 제스처 ...
+ * → 마지막 반복이 끝나면 다음 단계.
+ *
+ * - 취소(onCancelled)되면 같은 제스처를 잠시 뒤 다시 보낸다. 재시도는 반복 횟수에 넣지 않는다.
+ *   사용자가 화면을 만지는 동안은 계속 취소되므로, 연속 취소가 상한을 넘으면 정지한다.
+ * - 이미 보낸 제스처는 멈출 수 없다. 일시정지는 대기 중이면 즉시, 제스처 중이면 콜백이 온 뒤에 걸린다.
+ *   남은 대기 시간은 저장했다가 이어하기 때 그대로 쓴다.
+ * - 모든 메서드와 콜백은 Scheduler와 같은 스레드(메인 스레드)에서 호출해야 한다.
+ */
+public class MacroRunner {
+
+    public enum State { IDLE, RUNNING, PAUSED }
+
+    public enum EndReason {
+        /** 구간의 마지막 단계까지 끝남 */
+        COMPLETED,
+        /** stop() 호출 (정지 버튼, 볼륨 키 등) */
+        STOPPED,
+        /** 연속 취소가 상한을 넘음 */
+        TOO_MANY_CANCELS,
+        /** 제스처를 보내지 못함 (서비스가 끊긴 경우 등) */
+        DISPATCH_FAILED
+    }
+
+    public interface Listener {
+        default void onStateChanged(State state) {}
+
+        /** 제스처를 보내기 직전. repeat는 1부터. 실행 중 마커 강조 등에 쓴다. */
+        default void onGesture(int stepIndex, int repeat, int repeatCount, PlannedGesture gesture) {}
+
+        default void onFinished(EndReason reason) {}
+
+        default void log(String message) {}
+    }
+
+    /** 연속 취소 허용 횟수. 넘으면 정지한다. */
+    public static final int MAX_CONSECUTIVE_CANCELS = 10;
+    /** 취소된 뒤 다시 보내기까지의 대기 */
+    public static final long RETRY_DELAY_MS = 300;
+
+    private final Scheduler scheduler;
+    private final GestureSink sink;
+    private final GesturePlanner planner;
+    private Listener listener = new Listener() {};
+
+    private State state = State.IDLE;
+    /** start/stop마다 바뀐다. 이전 실행의 늦게 온 콜백을 무시하는 데 쓴다. */
+    private int generation;
+
+    private List<Step> steps = new ArrayList<>();
+    private RunOptions options;
+    private int index;
+    /** 현재 단계에서 완료된 반복 수 */
+    private int repeatsDone;
+    private int consecutiveCancels;
+
+    private PlannedGesture current;
+    private boolean inFlight;
+
+    /** 예약됐거나(실행 중) 보관된(일시정지 중) 다음 동작 */
+    private Runnable pendingAction;
+    /** 실행 중: 예약 시각 */
+    private long pendingDueAt;
+    /** 일시정지 중: 남은 대기 시간 */
+    private long pendingRemainingMs;
+
+    public MacroRunner(Scheduler scheduler, GestureSink sink, GesturePlanner planner) {
+        this.scheduler = scheduler;
+        this.sink = sink;
+        this.planner = planner;
+    }
+
+    public void setListener(Listener listener) {
+        this.listener = listener != null ? listener : new Listener() {};
+    }
+
+    public State getState() {
+        return state;
+    }
+
+    public boolean isActive() {
+        return state != State.IDLE;
+    }
+
+    /** 현재 단계 위치. 실행 중이 아니면 -1. */
+    public int getCurrentIndex() {
+        return state == State.IDLE ? -1 : index;
+    }
+
+    /**
+     * 구간 실행을 시작한다. 이미 실행 중이면 먼저 정지한다.
+     *
+     * @return 구간이 잘못됐으면 false
+     */
+    public boolean start(Macro macro, RunOptions opts) {
+        if (state != State.IDLE) finish(EndReason.STOPPED);
+        int n = macro.steps.size();
+        if (n == 0 || opts.start < 0 || opts.end >= n || opts.start > opts.end) {
+            listener.log("잘못된 구간: " + opts.start + "~" + opts.end + " (단계 " + n + "개)");
+            return false;
+        }
+        warnIfScreenChanged(macro);
+
+        generation++;
+        steps = new ArrayList<>(macro.steps); // 실행 중 목록이 바뀌어도 영향 없게
+        options = opts;
+        index = opts.start;
+        repeatsDone = 0;
+        consecutiveCancels = 0;
+        inFlight = false;
+        pendingAction = null;
+        setState(State.RUNNING);
+        listener.log("시작: 단계 " + (opts.start + 1) + "~" + (opts.end + 1)
+                + (opts.ignoreRepeat ? ", 반복 무시" : "")
+                + (opts.ignoreDelay ? ", 지연 무시" : ""));
+        beginStep();
+        return true;
+    }
+
+    public void pause() {
+        if (state != State.RUNNING) return;
+        if (pendingAction != null) {
+            scheduler.cancelAll();
+            pendingRemainingMs = Math.max(0, pendingDueAt - scheduler.now());
+        }
+        // 제스처를 보내는 중이면 콜백에서 schedule()이 일시정지 상태를 보고 보관한다
+        setState(State.PAUSED);
+        listener.log("일시정지");
+    }
+
+    public void resume() {
+        if (state != State.PAUSED) return;
+        setState(State.RUNNING);
+        listener.log("이어하기");
+        if (pendingAction != null) {
+            Runnable action = pendingAction;
+            schedule(action, pendingRemainingMs);
+        }
+    }
+
+    public void stop() {
+        if (state == State.IDLE) return;
+        finish(EndReason.STOPPED);
+    }
+
+    // ---- 내부 흐름 ----
+
+    private void beginStep() {
+        Step step = steps.get(index);
+        long wait = options.ignoreDelay ? 0 : planner.delayBefore(step);
+        schedule(this::fireNewGesture, wait);
+    }
+
+    private void fireNewGesture() {
+        Step step = steps.get(index);
+        current = planner.plan(step, sink.screenWidth(), sink.screenHeight());
+        listener.onGesture(index, repeatsDone + 1, repeatCount(step), current);
+        send();
+    }
+
+    private void send() {
+        final int gen = generation;
+        inFlight = true;
+        boolean sent = sink.dispatch(current, new GestureSink.Result() {
+            @Override
+            public void onCompleted() {
+                if (gen != generation) return;
+                inFlight = false;
+                onGestureCompleted();
+            }
+
+            @Override
+            public void onCancelled() {
+                if (gen != generation) return;
+                inFlight = false;
+                onGestureCancelled();
+            }
+        });
+        if (!sent) {
+            inFlight = false;
+            listener.log("제스처 전송 실패: " + current);
+            finish(EndReason.DISPATCH_FAILED);
+        }
+    }
+
+    private void onGestureCompleted() {
+        consecutiveCancels = 0;
+        repeatsDone++;
+        Step step = steps.get(index);
+        listener.log("완료: 단계 " + (index + 1) + " (" + repeatsDone + "/" + repeatCount(step) + ") " + current);
+
+        if (repeatsDone < repeatCount(step)) {
+            long wait = options.ignoreDelay ? 0 : planner.repeatInterval(step);
+            schedule(this::fireNewGesture, wait);
+            return;
+        }
+        index++;
+        repeatsDone = 0;
+        if (index > options.end) {
+            finish(EndReason.COMPLETED);
+        } else {
+            beginStep();
+        }
+    }
+
+    private void onGestureCancelled() {
+        consecutiveCancels++;
+        if (consecutiveCancels > MAX_CONSECUTIVE_CANCELS) {
+            listener.log("연속 취소 " + consecutiveCancels + "회, 정지");
+            finish(EndReason.TOO_MANY_CANCELS);
+            return;
+        }
+        listener.log("취소됨, 재시도 " + consecutiveCancels + "/" + MAX_CONSECUTIVE_CANCELS + ": " + current);
+        // 같은 제스처(같은 랜덤 값)를 다시 보낸다
+        schedule(this::send, RETRY_DELAY_MS);
+    }
+
+    private int repeatCount(Step step) {
+        return options.ignoreRepeat ? 1 : Math.max(1, step.settings.repeatCount);
+    }
+
+    /** 다음 동작을 예약한다. 일시정지 중이면 예약하지 않고 보관만 한다. */
+    private void schedule(Runnable action, long delayMs) {
+        pendingAction = action;
+        if (state == State.PAUSED) {
+            pendingRemainingMs = delayMs;
+            return;
+        }
+        final int gen = generation;
+        pendingDueAt = scheduler.now() + delayMs;
+        scheduler.post(() -> {
+            if (gen != generation || state != State.RUNNING || pendingAction != action) return;
+            pendingAction = null;
+            action.run();
+        }, delayMs);
+    }
+
+    private void finish(EndReason reason) {
+        generation++;
+        scheduler.cancelAll();
+        pendingAction = null;
+        inFlight = false;
+        setState(State.IDLE);
+        listener.log("끝: " + reason);
+        listener.onFinished(reason);
+    }
+
+    private void setState(State s) {
+        if (state == s) return;
+        state = s;
+        listener.onStateChanged(s);
+    }
+
+    private void warnIfScreenChanged(Macro macro) {
+        if (macro.screenWidth <= 0 || macro.screenHeight <= 0) return;
+        int w = sink.screenWidth(), h = sink.screenHeight();
+        if (w != macro.screenWidth || h != macro.screenHeight) {
+            listener.log("경고: 만들 때 화면 " + macro.screenWidth + "x" + macro.screenHeight
+                    + ", 지금 " + w + "x" + h + ". 좌표가 어긋날 수 있음");
+        }
+    }
+}

@@ -2,16 +2,45 @@ package com.tapmacro;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Path;
+import android.util.Log;
+import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
+import androidx.core.content.ContextCompat;
+
+import com.tapmacro.engine.GesturePlanner;
+import com.tapmacro.engine.GestureSink;
+import com.tapmacro.engine.MacroRunner;
+import com.tapmacro.engine.PlannedGesture;
+import com.tapmacro.engine.RunOptions;
+import com.tapmacro.model.Macro;
+
+import java.util.Random;
+
 /**
- * 탭·스와이프를 실제로 보내는 접근성 서비스.
- * 설정 > 접근성에서 사용자가 켜야 동작한다.
+ * 탭·스와이프를 실제로 보내는 접근성 서비스. 설정 > 접근성에서 사용자가 켜야 동작한다.
+ * 실행 엔진(MacroRunner)과 조작 막대는 Activity가 아니라 여기에 있어서 앱 화면을 닫아도 계속 돈다.
+ *
+ * 정지 방법: 떠 있는 정지 버튼, 또는 실행 중 볼륨 키(위/아래 아무거나).
+ * 화면이 꺼지면 자동으로 일시정지하고, 다시 켜도 자동으로 이어 하지 않는다(사용자가 ▶를 누름).
  */
-public class MacroService extends AccessibilityService {
+public class MacroService extends AccessibilityService implements GestureSink {
+
+    private static final String TAG = "TapMacro";
 
     private static MacroService instance;
+
+    private MacroRunner runner;
+    private ControlOverlay overlay;
+    private MacroRunner.Listener uiListener;
+    private boolean debugLog;
+    private boolean receiverRegistered;
 
     /** 서비스가 켜져 있으면 인스턴스, 꺼져 있으면 null */
     public static MacroService get() {
@@ -21,24 +50,55 @@ public class MacroService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        debugLog = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+
+        runner = new MacroRunner(new HandlerScheduler(), this, new GesturePlanner(new Random()));
+        runner.setListener(runnerListener);
+        overlay = new ControlOverlay(this, new ControlOverlay.Actions() {
+            @Override
+            public void onPauseResume() {
+                if (runner.getState() == MacroRunner.State.PAUSED) runner.resume();
+                else runner.pause();
+            }
+
+            @Override
+            public void onStop() {
+                runner.stop();
+            }
+        });
+
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        receiverRegistered = true;
+
         instance = this;
     }
 
     @Override
-    public boolean onUnbind(android.content.Intent intent) {
-        instance = null;
+    public boolean onUnbind(Intent intent) {
+        shutdown();
         return super.onUnbind(intent);
     }
 
     @Override
     public void onDestroy() {
-        instance = null;
+        shutdown();
         super.onDestroy();
+    }
+
+    private void shutdown() {
+        instance = null;
+        if (runner != null) runner.stop();
+        if (overlay != null) overlay.hide();
+        if (receiverRegistered) {
+            unregisterReceiver(screenReceiver);
+            receiverRegistered = false;
+        }
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        // 사용하지 않음
+        // 이벤트를 구독하지 않음 (config에서 accessibilityEventTypes 없음)
     }
 
     @Override
@@ -46,15 +106,127 @@ public class MacroService extends AccessibilityService {
         // 사용하지 않음
     }
 
-    /** 동작 확인용: (x, y)를 한 번 탭한다. */
-    public boolean tap(float x, float y, long durationMs, GestureResultCallback callback) {
-        Path path = new Path();
-        path.moveTo(x, y);
-        GestureDescription gesture = new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path, 0, Math.max(1, durationMs)))
-                .build();
-        return dispatchGesture(gesture, callback, null);
+    /** 실행 중에만 볼륨 키를 가로채 정지한다. 그 외에는 볼륨이 평소대로 동작한다. */
+    @Override
+    protected boolean onKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return false;
+        if (runner == null || !runner.isActive()) return false;
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            log("볼륨 키로 정지");
+            runner.stop();
+        }
+        return true; // 눌림·뗌 모두 소비해서 볼륨이 바뀌지 않게
     }
 
-    // TODO 1단계: Step 목록을 받아 순차 실행 (onCompleted → 다음 단계, onCancelled → 재시도)
+    // ---- 외부(MainActivity 등)에서 쓰는 API ----
+
+    public boolean startMacro(Macro macro, RunOptions options) {
+        return runner.start(macro, options);
+    }
+
+    public void pauseMacro() {
+        runner.pause();
+    }
+
+    public void resumeMacro() {
+        runner.resume();
+    }
+
+    public void stopMacro() {
+        runner.stop();
+    }
+
+    public MacroRunner.State getRunState() {
+        return runner.getState();
+    }
+
+    /** 실행 상태를 화면에 보여줄 곳. null이면 해제. */
+    public void setUiListener(MacroRunner.Listener listener) {
+        uiListener = listener;
+    }
+
+    /** 동작 확인용: (x, y)를 한 번 탭한다. */
+    public boolean tap(float x, float y, long durationMs, GestureResultCallback callback) {
+        PlannedGesture g = new PlannedGesture(false, x, y, x, y, Math.max(1, durationMs));
+        return dispatchGesture(toDescription(g), callback, null);
+    }
+
+    // ---- GestureSink ----
+
+    @Override
+    public boolean dispatch(PlannedGesture gesture, Result result) {
+        // handler가 null이면 콜백은 메인 스레드에서 온다 (MacroRunner와 같은 스레드)
+        return dispatchGesture(toDescription(gesture), new GestureResultCallback() {
+            @Override
+            public void onCompleted(GestureDescription gestureDescription) {
+                result.onCompleted();
+            }
+
+            @Override
+            public void onCancelled(GestureDescription gestureDescription) {
+                result.onCancelled();
+            }
+        }, null);
+    }
+
+    @Override
+    public int screenWidth() {
+        return ScreenInfo.of(this).width;
+    }
+
+    @Override
+    public int screenHeight() {
+        return ScreenInfo.of(this).height;
+    }
+
+    private static GestureDescription toDescription(PlannedGesture g) {
+        Path path = new Path();
+        path.moveTo(g.x1, g.y1);
+        if (g.swipe) path.lineTo(g.x2, g.y2);
+        return new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path, 0, g.durationMs))
+                .build();
+    }
+
+    // ---- 내부 ----
+
+    private final MacroRunner.Listener runnerListener = new MacroRunner.Listener() {
+        @Override
+        public void onStateChanged(MacroRunner.State state) {
+            if (state == MacroRunner.State.IDLE) overlay.hide();
+            else overlay.show(state == MacroRunner.State.PAUSED);
+            if (uiListener != null) uiListener.onStateChanged(state);
+        }
+
+        @Override
+        public void onGesture(int stepIndex, int repeat, int repeatCount, PlannedGesture gesture) {
+            if (uiListener != null) uiListener.onGesture(stepIndex, repeat, repeatCount, gesture);
+        }
+
+        @Override
+        public void onFinished(MacroRunner.EndReason reason) {
+            if (uiListener != null) uiListener.onFinished(reason);
+        }
+
+        @Override
+        public void log(String message) {
+            MacroService.this.log(message);
+        }
+    };
+
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
+                    && runner.getState() == MacroRunner.State.RUNNING) {
+                log("화면 꺼짐, 자동 일시정지");
+                runner.pause();
+            }
+        }
+    };
+
+    private void log(String message) {
+        if (debugLog) Log.d(TAG, message);
+    }
 }
