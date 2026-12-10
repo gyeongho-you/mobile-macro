@@ -1,0 +1,272 @@
+package com.tapmacro.editor;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.ItemTouchHelper;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.checkbox.MaterialCheckBox;
+import com.tapmacro.R;
+import com.tapmacro.ScreenInfo;
+import com.tapmacro.model.Step;
+import com.tapmacro.model.StepType;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.TreeSet;
+
+/**
+ * 단계 목록 패널. 화면 아래쪽에 뜬다.
+ * - 항목을 누르면 그 단계 선택(마커 강조), 길게 누르면 상세 설정.
+ * - 손잡이를 끌어 순서 변경.
+ * - 선택 모드: 여러 단계를 골라 일괄 수정·복제·삭제.
+ */
+final class StepListPanel {
+
+    interface Host {
+        List<Step> steps();
+
+        int selected();
+
+        void select(int index);
+
+        void openDetail(int index);
+
+        void openBulk(List<Integer> indices);
+
+        void duplicateSteps(List<Integer> indices);
+
+        void deleteSteps(List<Integer> indices);
+
+        /** 순서 변경이 끝났을 때 */
+        void onReordered();
+
+        void onClosed();
+    }
+
+    private final Context context;
+    private final WindowManager wm;
+    private final Host host;
+    private final PanelFrame frame;
+    private final WindowManager.LayoutParams params;
+    private final RecyclerView recycler;
+    private final TextView title, empty, selectedCount;
+    private final View actions;
+    private final MaterialButton selectMode;
+    private final Adapter adapter = new Adapter();
+    private final ItemTouchHelper touchHelper;
+
+    private boolean selecting;
+    private final TreeSet<Integer> checked = new TreeSet<>();
+
+    StepListPanel(Context themed, WindowManager wm, Host host) {
+        this.context = themed;
+        this.wm = wm;
+        this.host = host;
+        frame = new PanelFrame(themed);
+        View content = LayoutInflater.from(themed).inflate(R.layout.panel_step_list, frame, false);
+        frame.addView(content);
+        frame.setOnBack(this::hide);
+
+        title = content.findViewById(R.id.listTitle);
+        empty = content.findViewById(R.id.listEmpty);
+        selectedCount = content.findViewById(R.id.listSelectedCount);
+        actions = content.findViewById(R.id.listActions);
+        selectMode = content.findViewById(R.id.btnSelectMode);
+        recycler = content.findViewById(R.id.listRecycler);
+        recycler.setLayoutManager(new LinearLayoutManager(themed));
+        recycler.setAdapter(adapter);
+
+        touchHelper = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
+            @Override
+            public boolean onMove(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder from,
+                                  @NonNull RecyclerView.ViewHolder to) {
+                int a = from.getBindingAdapterPosition(), b = to.getBindingAdapterPosition();
+                List<Step> steps = host.steps();
+                Step moved = steps.remove(a);
+                steps.add(b, moved);
+                // 선택한 단계가 같은 단계를 계속 가리키게
+                int sel = host.selected();
+                if (sel == a) host.select(b);
+                else if (a < sel && b >= sel) host.select(sel - 1);
+                else if (a > sel && b <= sel) host.select(sel + 1);
+                adapter.notifyItemMoved(a, b);
+                return true;
+            }
+
+            @Override
+            public void onSwiped(@NonNull RecyclerView.ViewHolder vh, int direction) {
+            }
+
+            @Override
+            public boolean isLongPressDragEnabled() {
+                return false; // 길게 누르기는 상세 설정, 순서 변경은 손잡이로
+            }
+
+            @Override
+            public void clearView(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder vh) {
+                super.clearView(rv, vh);
+                adapter.notifyDataSetChanged(); // 번호 다시 매기기
+                host.onReordered();
+            }
+        });
+        touchHelper.attachToRecyclerView(recycler);
+
+        content.findViewById(R.id.btnListClose).setOnClickListener(v -> hide());
+        selectMode.setOnClickListener(v -> setSelecting(!selecting));
+        content.findViewById(R.id.btnBulkEdit).setOnClickListener(v -> {
+            if (!checked.isEmpty()) host.openBulk(new ArrayList<>(checked));
+        });
+        content.findViewById(R.id.btnBulkDuplicate).setOnClickListener(v -> {
+            if (checked.isEmpty()) return;
+            List<Integer> list = new ArrayList<>(checked);
+            setSelecting(false);
+            host.duplicateSteps(list);
+        });
+        content.findViewById(R.id.btnBulkDelete).setOnClickListener(v -> {
+            if (checked.isEmpty()) return;
+            List<Integer> list = new ArrayList<>(checked);
+            setSelecting(false);
+            host.deleteSteps(list);
+        });
+
+        params = Overlays.floating(0, 0, false);
+        params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+    }
+
+    boolean isShown() {
+        return frame.isAttachedToWindow();
+    }
+
+    void show() {
+        ScreenInfo screen = ScreenInfo.of(context);
+        params.width = Math.min(Math.round(screen.width * 0.96f), Overlays.dp(context, 480));
+        params.height = Math.round(screen.height * 0.45f);
+        params.y = Overlays.dp(context, 24);
+        refresh();
+        if (frame.isAttachedToWindow()) wm.updateViewLayout(frame, params);
+        else wm.addView(frame, params);
+    }
+
+    void hide() {
+        boolean wasShown = isShown();
+        setSelecting(false);
+        Overlays.remove(wm, frame);
+        if (wasShown) host.onClosed();
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
+    void refresh() {
+        int n = host.steps().size();
+        // 지워진 단계는 체크에서 뺀다
+        checked.removeIf(i -> i >= n);
+        title.setText(context.getString(R.string.list_title, n));
+        empty.setVisibility(n == 0 ? View.VISIBLE : View.GONE);
+        recycler.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
+        actions.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        selectMode.setText(selecting ? R.string.done : R.string.select);
+        selectedCount.setText(context.getString(R.string.selected_count, checked.size()));
+        adapter.notifyDataSetChanged();
+        int sel = host.selected();
+        if (sel >= 0 && sel < n) recycler.scrollToPosition(sel);
+    }
+
+    private void setSelecting(boolean on) {
+        selecting = on;
+        checked.clear();
+        if (isShown()) refresh();
+    }
+
+    private final class Adapter extends RecyclerView.Adapter<Holder> {
+        @NonNull
+        @Override
+        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            return new Holder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_step_row, parent, false));
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull Holder h, int position) {
+            h.bind(position);
+        }
+
+        @Override
+        public int getItemCount() {
+            return host.steps().size();
+        }
+    }
+
+    private final class Holder extends RecyclerView.ViewHolder {
+        final View root;
+        final TextView number, title, detail;
+        final MaterialCheckBox check;
+
+        @SuppressLint("ClickableViewAccessibility")
+        Holder(View v) {
+            super(v);
+            root = v.findViewById(R.id.rowRoot);
+            number = v.findViewById(R.id.rowNumber);
+            title = v.findViewById(R.id.rowTitle);
+            detail = v.findViewById(R.id.rowDetail);
+            check = v.findViewById(R.id.rowCheck);
+            v.findViewById(R.id.rowHandle).setOnTouchListener((hv, e) -> {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) touchHelper.startDrag(this);
+                return true;
+            });
+            root.setOnClickListener(x -> {
+                int pos = getBindingAdapterPosition();
+                if (pos == RecyclerView.NO_POSITION) return;
+                if (selecting) {
+                    if (!checked.remove(pos)) checked.add(pos);
+                    selectedCount.setText(context.getString(R.string.selected_count, checked.size()));
+                    adapter.notifyItemChanged(pos);
+                } else {
+                    int before = host.selected();
+                    host.select(pos);
+                    if (before >= 0) adapter.notifyItemChanged(before);
+                    adapter.notifyItemChanged(pos);
+                }
+            });
+            root.setOnLongClickListener(x -> {
+                int pos = getBindingAdapterPosition();
+                if (pos == RecyclerView.NO_POSITION) return false;
+                host.openDetail(pos);
+                return true;
+            });
+        }
+
+        void bind(int position) {
+            Step s = host.steps().get(position);
+            number.setText(String.valueOf(position + 1));
+            boolean swipe = s.type == StepType.SWIPE;
+            title.setText(swipe ? R.string.type_swipe : R.string.type_tap);
+            String pos = swipe
+                    ? context.getString(R.string.row_pos_swipe, (int) s.x1, (int) s.y1, (int) s.x2, (int) s.y2)
+                    : context.getString(R.string.row_pos_tap, (int) s.x1, (int) s.y1);
+            detail.setText(context.getString(R.string.row_detail, pos, s.settings.repeatCount, s.settings.delayMs));
+            check.setVisibility(selecting ? View.VISIBLE : View.GONE);
+            check.setChecked(checked.contains(position));
+            boolean highlighted = selecting ? checked.contains(position) : position == host.selected();
+            root.setBackgroundResource(highlighted ? R.drawable.bg_row_selected : 0);
+        }
+    }
+
+    /** 선택 모드에서 쓴 체크 목록 (테스트·디버그용) */
+    List<Integer> checkedIndices() {
+        List<Integer> l = new ArrayList<>(checked);
+        Collections.sort(l);
+        return l;
+    }
+}

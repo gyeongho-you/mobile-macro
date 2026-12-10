@@ -3,12 +3,109 @@
     <string name="app_name">Tap Macro</string>
     <string name="service_name">Tap Macro 실행 서비스</string>
     <string name="service_description">저장한 좌표에 탭과 스와이프를 순서대로 보냅니다. 실행 중에는 볼륨 키로 정지할 수 있도록 키 입력을 받습니다.</string>
-    <string name="open_accessibility">접근성 설정 열기</string>
-    <string name="test_tap">화면 가운데 한 번 탭 (동작 확인)</string>
-    <string name="run_sample">샘플 매크로 실행 (탭 5회 → 스와이프 2회 → 탭 3회)</string>
-    <string name="run_step2">2번 단계만 테스트</string>
-    <string name="ignore_repeat">반복 무시</string>
-    <string name="ignore_delay">지연 무시</string>
-    <string name="stop">정지</string>
-    <string name="service_off">접근성 서비스가 꺼져 있습니다. 먼저 켜주세요.</string>
+
+    <!-- 첫 화면: 시작 준비 -->
+    <string name="setup_section">시작 준비</string>
+    <string name="setup_banner_todo">아래 단계를 끝내야 매크로를 쓸 수 있어요.</string>
+    <string name="setup_banner_not_connected">접근성은 켜져 있지만 서비스가 연결되지 않았어요.</string>
+    <string name="setup_restricted_title">제한된 설정 허용</string>
+    <string name="setup_restricted_desc">스토어 밖에서 설치한 앱은 접근성을 켜기 전에 허용이 필요해요. 앱 정보에서 오른쪽 위 ⋮ → \'제한된 설정 허용\'을 누르세요. (메뉴가 없으면 접근성 설정에서 한 번 켜 보려고 한 뒤 다시 오세요.)</string>
+    <string name="setup_restricted_done">허용됐어요.</string>
+    <string name="setup_restricted_action">앱 정보 열기</string>
+    <string name="setup_accessibility_title">접근성 서비스 켜기</string>
+    <string name="setup_accessibility_desc">설정 → 접근성 → 설치된 앱 → Tap Macro 실행 서비스를 켜세요. 탭·스와이프를 보내는 데만 씁니다.</string>
+    <string name="setup_accessibility_not_connected">접근성 설정에서 Tap Macro를 껐다가 다시 켜 주세요.</string>
+    <string name="setup_accessibility_action">접근성 설정 열기</string>
+    <string name="chip_done">완료</string>
+    <string name="chip_needed">필요</string>
+    <string name="chip_off">꺼짐</string>
+    <string name="chip_not_connected">연결 안 됨</string>
+
+    <!-- 첫 화면: 본 화면 -->
+    <string name="macro_section">매크로</string>
+    <string name="macro_current">현재 매크로</string>
+    <string name="macro_empty">아직 단계가 없어요. 편집을 시작해 추가하세요.</string>
+    <string name="macro_summary">단계 %1$d개 · 자동 저장됨</string>
+    <string name="edit_start">편집 시작</string>
+    <string name="edit_close">편집 닫기</string>
+    <string name="howto_title">사용법</string>
+    <string name="howto_body">• 편집 시작을 누르면 이 화면이 내려가고 다른 앱 위에 툴바가 떠요.\n• 툴바의 + 탭 / + 스와이프로 단계를 추가하고, 번호 동그라미를 끌어 위치를 정해요.\n• 동그라미를 길게 누르면 반복·지연 등 상세 설정.\n• 손 모양 버튼(통과)을 켜면 아래 앱을 그대로 조작할 수 있어요.\n• 실행 중 정지: 떠 있는 빨간 버튼 또는 볼륨 키.</string>
+
+    <!-- 기본 설정 -->
+    <string name="defaults_title">기본 설정</string>
+    <string name="defaults_desc">새로 만드는 단계에 들어갈 값이에요. 이미 만든 단계와 지금 떠 있는 툴바에는 적용되지 않아요 (툴바를 다시 열면 적용).</string>
+    <string name="type_tap">탭</string>
+    <string name="type_swipe">스와이프</string>
+    <string name="save">저장</string>
+    <string name="saved">저장했어요</string>
+    <string name="cancel">취소</string>
+    <string name="close">닫기</string>
+    <string name="done">완료</string>
+
+    <!-- 설정 폼 -->
+    <string name="f_repeat">반복 횟수</string>
+    <string name="f_interval">반복 간격</string>
+    <string name="f_delay">시작 전 지연</string>
+    <string name="f_random_delay">지연 랜덤 +</string>
+    <string name="f_duration">누르는 시간</string>
+    <string name="f_random_duration">누르는 시간 랜덤 +</string>
+    <string name="f_swipe_duration">스와이프 시간</string>
+    <string name="f_random_swipe_duration">스와이프 시간 랜덤 +</string>
+    <string name="f_random_distance">위치 랜덤 반경</string>
+    <string name="unit_times">회</string>
+    <string name="unit_ms">ms</string>
+    <string name="unit_px">px</string>
+    <string name="form_hint">랜덤 값은 0부터 입력한 값 사이에서 매번 더해져요. 위치 랜덤은 그 반경 안의 아무 점이에요.</string>
+    <string name="bulk_keep">그대로</string>
+    <string name="err_required">입력하세요</string>
+    <string name="err_number">숫자만</string>
+    <string name="err_range">%1$d ~ %2$d</string>
+
+    <!-- 툴바 / 조작 막대 -->
+    <string name="bar_move">끌어서 옮기기</string>
+    <string name="bar_add_tap">탭 추가</string>
+    <string name="bar_add_swipe">스와이프 추가</string>
+    <string name="bar_list">단계 목록</string>
+    <string name="bar_display">표시 옵션</string>
+    <string name="bar_pass">통과 (아래 앱 조작)</string>
+    <string name="bar_run">실행</string>
+    <string name="bar_close">편집 닫기</string>
+    <string name="bar_pause">일시정지</string>
+    <string name="bar_resume">이어하기</string>
+    <string name="bar_stop">정지</string>
+    <string name="pass_on">통과 모드: 아래 앱을 조작할 수 있어요. 다시 누르면 편집으로.</string>
+    <string name="run_empty">단계가 없어요</string>
+    <string name="deleted">%1$d개 삭제했어요</string>
+
+    <!-- 단계 상세 -->
+    <string name="detail_title">%1$d번 · %2$s</string>
+    <string name="detail_pos_tap">위치 (%1$d, %2$d)</string>
+    <string name="detail_pos_swipe">(%1$d, %2$d) → (%3$d, %4$d)</string>
+    <string name="reset_defaults">기본값으로 되돌리기</string>
+    <string name="test_step">이 단계만 테스트</string>
+    <string name="duplicate">복제</string>
+    <string name="delete">삭제</string>
+    <string name="bulk_title">%1$d개 단계 일괄 수정</string>
+    <string name="bulk_desc">입력한 칸만 바뀌고, 빈 칸은 각 단계 값을 그대로 둬요.</string>
+
+    <!-- 단계 목록 -->
+    <string name="list_title">단계 %1$d개</string>
+    <string name="list_empty">툴바의 + 버튼으로 단계를 추가하세요.</string>
+    <string name="select">선택</string>
+    <string name="selected_count">%1$d개 선택</string>
+    <string name="bulk_edit">일괄 수정</string>
+    <string name="reorder">끌어서 순서 바꾸기</string>
+    <string name="row_pos_tap">(%1$d, %2$d)</string>
+    <string name="row_pos_swipe">(%1$d, %2$d)→(%3$d, %4$d)</string>
+    <string name="row_detail">%1$s · %2$d회 · 지연 %3$dms</string>
+
+    <!-- 표시 옵션 -->
+    <string name="display_title">표시 옵션</string>
+    <string name="display_order_lines">순서 선 보기</string>
+    <string name="display_group">겹친 마커 묶기</string>
+    <string name="display_near">선택한 단계 주변만 (앞뒤 2개)</string>
+    <string name="display_run_title">실행 중 마커</string>
+    <string name="run_display_hidden">숨김</string>
+    <string name="run_display_current">현재 단계만</string>
+    <string name="run_display_all">전체</string>
 </resources>

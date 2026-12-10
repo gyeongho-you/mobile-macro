@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디자인 시스템 색 (다크) -->
+<resources>
+    <color name="primary">#BAC3FF</color>
+    <color name="on_primary">#08218A</color>
+    <color name="primary_container">#2A3A9F</color>
+    <color name="on_primary_container">#DEE0FF</color>
+
+    <color name="surface">#131318</color>
+    <color name="surface_container_low">#1B1B21</color>
+    <color name="surface_container">#1F1F25</color>
+    <color name="surface_container_high">#2A292F</color>
+    <color name="surface_container_highest">#35343A</color>
+    <color name="on_surface">#E4E1E9</color>
+    <color name="on_surface_variant">#C6C5D0</color>
+    <color name="outline">#90909A</color>
+    <color name="outline_variant">#46464F</color>
+
+    <color name="success">#8BD99F</color>
+    <color name="on_success">#00391A</color>
+    <color name="success_container">#0F3D1E</color>
+    <color name="warning">#FFC870</color>
+    <color name="warning_container">#4A3000</color>
+    <color name="danger">#FFB4AB</color>
+    <color name="on_danger">#690005</color>
+    <color name="danger_container">#93000A</color>
+</resources>

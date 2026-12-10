@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디자인 시스템 색 (라이트). 브랜드 1색(인디고) + 의미 색 3개(성공·주의·위험). -->
+<resources>
+    <color name="primary">#3F51B5</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="primary_container">#DEE0FF</color>
+    <color name="on_primary_container">#00105C</color>
+
+    <color name="surface">#FBF8FF</color>
+    <color name="surface_container_low">#F5F2FA</color>
+    <color name="surface_container">#EFEDF4</color>
+    <color name="surface_container_high">#E9E7EF</color>
+    <color name="surface_container_highest">#E4E1E9</color>
+    <color name="on_surface">#1B1B21</color>
+    <color name="on_surface_variant">#46464F</color>
+    <color name="outline">#767680</color>
+    <color name="outline_variant">#C6C5D0</color>
+
+    <color name="success">#1E7A3C</color>
+    <color name="on_success">#FFFFFF</color>
+    <color name="success_container">#D7F5DE</color>
+    <color name="warning">#8A5A00</color>
+    <color name="warning_container">#FFE9C2</color>
+    <color name="danger">#BA1A1A</color>
+    <color name="on_danger">#FFFFFF</color>
+    <color name="danger_container">#FFDAD6</color>
+
+    <!-- 다른 앱 위에 뜨는 오버레이: 배경 화면과 상관없이 항상 어두운 막대 -->
+    <color name="overlay_bar">#E01C1C21</color>
+    <color name="overlay_icon">#FFFFFF</color>
+    <color name="overlay_stop">#BA1A1A</color>
+    <color name="overlay_active">#3F51B5</color>
+</resources>

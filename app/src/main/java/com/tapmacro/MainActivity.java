@@ -1,182 +1,180 @@
 package com.tapmacro;
 
-import android.accessibilityservice.AccessibilityService;
-import android.accessibilityservice.GestureDescription;
-import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
-import android.provider.Settings;
-import android.util.TypedValue;
-import android.widget.CheckBox;
+import android.view.View;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
-import com.tapmacro.engine.MacroRunner;
-import com.tapmacro.engine.PlannedGesture;
-import com.tapmacro.engine.RunOptions;
+import com.google.android.material.button.MaterialButton;
 import com.tapmacro.model.Macro;
-import com.tapmacro.model.Step;
-import com.tapmacro.model.StepSettings;
 
 /**
- * 1단계 확인용 화면. 단계 편집 화면은 2단계에서 만든다.
- * 지금은 샘플 매크로로 순차 실행, 반복, 랜덤, 구간 실행, 일시정지, 정지를 확인한다.
+ * 첫 화면.
+ * - 시작 준비(제한된 설정 허용, 접근성 켜기)가 남아 있으면 단계 카드를 보여주고, 다 끝나면 통째로 숨긴다.
+ * - 준비가 끝나면 편집 시작(플로팅 툴바)과 기본 설정으로 들어간다.
+ * 상태는 화면에 돌아올 때마다(onResume) 다시 확인한다.
  */
 public class MainActivity extends AppCompatActivity {
 
-    private TextView status;
-    private TextView progress;
-    private CheckBox chkIgnoreRepeat;
-    private CheckBox chkIgnoreDelay;
+    private View setupSection;
+    private View mainSection;
+    private TextView setupBanner;
+    private StepCard stepRestricted;
+    private StepCard stepAccessibility;
+    private TextView macroSummary;
+    private MaterialButton btnEdit;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        status = findViewById(R.id.txtStatus);
-        progress = findViewById(R.id.txtProgress);
-        chkIgnoreRepeat = findViewById(R.id.chkIgnoreRepeat);
-        chkIgnoreDelay = findViewById(R.id.chkIgnoreDelay);
+        setupSection = findViewById(R.id.setupSection);
+        mainSection = findViewById(R.id.mainSection);
+        setupBanner = findViewById(R.id.setupBanner);
+        stepRestricted = new StepCard(findViewById(R.id.stepRestricted));
+        stepAccessibility = new StepCard(findViewById(R.id.stepAccessibility));
+        macroSummary = findViewById(R.id.txtMacroSummary);
+        btnEdit = findViewById(R.id.btnEdit);
 
-        findViewById(R.id.btnOpenAccessibility).setOnClickListener(v ->
-                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        findViewById(R.id.btnTestTap).setOnClickListener(v -> testTap());
-        findViewById(R.id.btnRunSample).setOnClickListener(v -> runSample(null));
-        findViewById(R.id.btnRunStep2).setOnClickListener(v -> runSample(1));
-        findViewById(R.id.btnStop).setOnClickListener(v -> {
-            MacroService s = MacroService.get();
-            if (s != null) s.stopMacro();
-        });
+        stepRestricted.action.setOnClickListener(v -> startActivity(SetupState.appDetailsIntent(this)));
+        stepAccessibility.action.setOnClickListener(v -> startActivity(SetupState.accessibilitySettingsIntent()));
+
+        btnEdit.setOnClickListener(v -> toggleEditor());
+        findViewById(R.id.btnDefaults).setOnClickListener(v ->
+                startActivity(new android.content.Intent(this, DefaultsActivity.class)));
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        MacroService service = MacroService.get();
-        if (service == null) {
-            status.setText("서비스: 꺼짐");
+        render(SetupState.check(this));
+    }
+
+    private void render(SetupState state) {
+        boolean ready = state.isReady();
+        setupSection.setVisibility(ready ? View.GONE : View.VISIBLE);
+        mainSection.setVisibility(ready ? View.VISIBLE : View.GONE);
+        if (ready) {
+            renderMain();
             return;
         }
-        status.setText("서비스: 켜짐, " + stateText(service.getRunState()));
-        service.setUiListener(uiListener);
-    }
 
-    @Override
-    protected void onPause() {
-        super.onPause();
-        MacroService service = MacroService.get();
-        if (service != null) service.setUiListener(null);
-    }
+        boolean accessibilityOn = state.accessibility != SetupState.Accessibility.OFF;
+        int number = 1;
 
-    private final MacroRunner.Listener uiListener = new MacroRunner.Listener() {
-        @Override
-        public void onStateChanged(MacroRunner.State state) {
-            status.setText("서비스: 켜짐, " + stateText(state));
-        }
-
-        @Override
-        public void onGesture(int stepIndex, int repeat, int repeatCount, PlannedGesture gesture) {
-            progress.setText("단계 " + (stepIndex + 1) + " (" + repeat + "/" + repeatCount + ") " + gesture);
-        }
-
-        @Override
-        public void onFinished(MacroRunner.EndReason reason) {
-            progress.setText("끝: " + reason);
-        }
-    };
-
-    private static String stateText(MacroRunner.State state) {
-        switch (state) {
-            case RUNNING: return "실행 중";
-            case PAUSED: return "일시정지";
-            default: return "대기";
-        }
-    }
-
-    /** 고정 좌표(실제 화면 가운데) 한 곳을 탭해 보기 */
-    private void testTap() {
-        MacroService service = MacroService.get();
-        if (service == null) {
-            status.setText(R.string.service_off);
-            return;
-        }
-        ScreenInfo screen = ScreenInfo.of(this);
-        float x = screen.width / 2f;
-        float y = screen.height / 2f;
-
-        boolean sent = service.tap(x, y, 75, new AccessibilityService.GestureResultCallback() {
-            @Override
-            public void onCompleted(GestureDescription gestureDescription) {
-                runOnUiThread(() -> status.setText("탭 완료: (" + (int) x + ", " + (int) y + ")"));
+        // 1. 제한된 설정 허용 (Android 13+ 이고 스토어 밖 설치일 때만)
+        if (state.restrictedSettingsRelevant) {
+            stepRestricted.root.setVisibility(View.VISIBLE);
+            stepRestricted.title.setText(R.string.setup_restricted_title);
+            if (accessibilityOn) {
+                // 접근성을 켤 수 있었다면 이미 허용된 것
+                stepRestricted.setDone(getString(R.string.chip_done));
+                stepRestricted.desc.setText(R.string.setup_restricted_done);
+            } else {
+                stepRestricted.setTodo(number, getString(R.string.chip_needed));
+                stepRestricted.desc.setText(R.string.setup_restricted_desc);
+                stepRestricted.setAction(R.string.setup_restricted_action, false);
             }
+            number++;
+        } else {
+            stepRestricted.root.setVisibility(View.GONE);
+        }
 
-            @Override
-            public void onCancelled(GestureDescription gestureDescription) {
-                runOnUiThread(() -> status.setText("탭 취소됨"));
-            }
-        });
-        if (!sent) status.setText("탭을 보내지 못했습니다");
+        // 2. 접근성 서비스 켜기
+        stepAccessibility.title.setText(R.string.setup_accessibility_title);
+        if (state.accessibility == SetupState.Accessibility.OFF) {
+            stepAccessibility.setTodo(number, getString(R.string.chip_off));
+            stepAccessibility.desc.setText(R.string.setup_accessibility_desc);
+            setupBanner.setText(R.string.setup_banner_todo);
+        } else {
+            stepAccessibility.setTodo(number, getString(R.string.chip_not_connected));
+            stepAccessibility.desc.setText(R.string.setup_accessibility_not_connected);
+            setupBanner.setText(R.string.setup_banner_not_connected);
+        }
+        stepAccessibility.setAction(R.string.setup_accessibility_action, true);
     }
 
-    /**
-     * 샘플 매크로 실행. 이 화면 위에서 돌아도 안전하도록 버튼이 없는 아래쪽 영역만 쓴다.
-     *
-     * @param onlyIndex null이면 전체, 아니면 그 단계만 테스트
-     */
-    private void runSample(Integer onlyIndex) {
+    private void renderMain() {
+        MacroStore store = new MacroStore(this, new DefaultsStore(this));
+        Macro macro = store.loadCurrent();
+        macroSummary.setText(macro.steps.isEmpty()
+                ? getString(R.string.macro_empty)
+                : getString(R.string.macro_summary, macro.steps.size()));
+        MacroService service = MacroService.get();
+        boolean editing = service != null && service.isEditorOpen();
+        btnEdit.setText(editing ? R.string.edit_close : R.string.edit_start);
+        btnEdit.setIconResource(editing ? R.drawable.ic_close : R.drawable.ic_play);
+    }
+
+    private void toggleEditor() {
         MacroService service = MacroService.get();
         if (service == null) {
-            status.setText(R.string.service_off);
+            render(SetupState.check(this));
             return;
         }
-        Macro macro = sampleMacro();
-        RunOptions options = onlyIndex == null
-                ? RunOptions.all(macro.steps.size())
-                : RunOptions.single(onlyIndex, chkIgnoreRepeat.isChecked(), chkIgnoreDelay.isChecked());
-        if (onlyIndex == null) {
-            options.ignoreRepeat = chkIgnoreRepeat.isChecked();
-            options.ignoreDelay = chkIgnoreDelay.isChecked();
+        if (service.isEditorOpen()) {
+            service.closeEditor();
+            renderMain();
+        } else {
+            service.openEditor();
+            // 매크로를 걸 앱 화면이 보이도록 이 화면은 뒤로 보낸다
+            moveTaskToBack(true);
         }
-        service.startMacro(macro, options);
     }
 
-    private Macro sampleMacro() {
-        ScreenInfo screen = ScreenInfo.of(this);
-        float cx = screen.width / 2f;
-        float lowY = screen.height * 0.8f;
+    /** 시작 준비 카드 하나 */
+    private final class StepCard {
+        final View root;
+        final TextView badge, title, chip, desc;
+        final MaterialButton action;
 
-        Macro m = new Macro();
-        m.name = "샘플";
-        m.screenWidth = screen.width;
-        m.screenHeight = screen.height;
-        m.rotation = screen.rotation;
+        StepCard(View root) {
+            this.root = root;
+            badge = root.findViewById(R.id.badge);
+            title = root.findViewById(R.id.title);
+            chip = root.findViewById(R.id.chip);
+            desc = root.findViewById(R.id.desc);
+            action = root.findViewById(R.id.action);
+        }
 
-        StepSettings tapDefaults = new StepSettings();
-        tapDefaults.delayMs = 500;
-        tapDefaults.repeatCount = 5;
-        tapDefaults.repeatIntervalMs = 400;
-        tapDefaults.randomDelayMs = 200;
-        tapDefaults.durationMs = 60;
-        tapDefaults.randomDurationMs = 40;
-        tapDefaults.randomDistancePx = dp(24);
-        m.steps.add(Step.tap(cx, lowY, tapDefaults));
+        void setTodo(int number, String chipText) {
+            badge.setText(String.valueOf(number));
+            badge.setCompoundDrawables(null, null, null, null);
+            badge.setBackgroundTintList(color(R.color.primary_container));
+            badge.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.on_primary_container));
+            chip.setText(chipText);
+            chip.setBackgroundTintList(color(R.color.warning_container));
+            chip.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.warning));
+        }
 
-        StepSettings swipeDefaults = new StepSettings();
-        swipeDefaults.delayMs = 600;
-        swipeDefaults.repeatCount = 2;
-        swipeDefaults.repeatIntervalMs = 500;
-        swipeDefaults.durationMs = 300;
-        m.steps.add(Step.swipe(screen.width * 0.2f, lowY, screen.width * 0.8f, lowY, swipeDefaults));
+        void setDone(String chipText) {
+            badge.setText("✓");
+            badge.setBackgroundTintList(color(R.color.success));
+            badge.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.on_success));
+            chip.setText(chipText);
+            chip.setBackgroundTintList(color(R.color.success_container));
+            chip.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.success));
+            action.setVisibility(View.GONE);
+        }
 
-        StepSettings lastTap = new StepSettings();
-        lastTap.delayMs = 600;
-        lastTap.repeatCount = 3;
-        lastTap.repeatIntervalMs = 250;
-        m.steps.add(Step.tap(cx, screen.height * 0.7f, lastTap));
-        return m;
-    }
+        /** primary=true면 Filled(화면의 주 행동), false면 Tonal */
+        void setAction(int textRes, boolean primary) {
+            action.setVisibility(View.VISIBLE);
+            action.setText(textRes);
+            if (primary) {
+                action.setBackgroundTintList(color(R.color.primary));
+                action.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.on_primary));
+            } else {
+                action.setBackgroundTintList(color(R.color.primary_container));
+                action.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.on_primary_container));
+            }
+        }
 
-    private float dp(float v) {
-        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+        private ColorStateList color(int res) {
+            return ColorStateList.valueOf(ContextCompat.getColor(MainActivity.this, res));
+        }
     }
 }

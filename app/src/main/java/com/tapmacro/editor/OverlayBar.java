@@ -1,0 +1,122 @@
+package com.tapmacro.editor;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+
+import androidx.appcompat.widget.TooltipCompat;
+import androidx.core.content.ContextCompat;
+
+import com.tapmacro.R;
+
+/**
+ * 다른 앱 위에 뜨는 어두운 알약 모양 막대 (편집 툴바, 실행 중 조작 막대 공통).
+ * 버튼은 48dp 동그라미 아이콘, 길게 누르면 이름 풍선. 맨 앞 손잡이를 끌면 막대가 움직인다.
+ */
+public final class OverlayBar {
+
+    public final LinearLayout view;
+    public final WindowManager.LayoutParams params;
+    private final Context context;
+    private final WindowManager wm;
+
+    public OverlayBar(Context context, WindowManager wm, int x, int y) {
+        this.context = context;
+        this.wm = wm;
+        view = new LinearLayout(context);
+        view.setOrientation(LinearLayout.HORIZONTAL);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setBackgroundResource(R.drawable.bg_overlay_bar);
+        int pad = Overlays.dp(context, 4);
+        view.setPadding(pad, pad, pad, pad);
+        view.setElevation(Overlays.dp(context, 6));
+        params = Overlays.floating(WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT, false);
+        params.x = x;
+        params.y = y;
+        addHandle();
+    }
+
+    /** 아이콘 버튼을 추가하고 돌려준다. */
+    public ImageView addButton(int iconRes, String label, View.OnClickListener onClick) {
+        ImageView b = new ImageView(context);
+        int size = Overlays.dp(context, 48);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        b.setLayoutParams(lp);
+        int p = Overlays.dp(context, 12);
+        b.setPadding(p, p, p, p);
+        b.setImageResource(iconRes);
+        b.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.overlay_icon)));
+        b.setContentDescription(label);
+        TooltipCompat.setTooltipText(b, label);
+        b.setOnClickListener(onClick);
+        b.setBackground(ContextCompat.getDrawable(context, android.R.drawable.list_selector_background));
+        view.addView(b);
+        return b;
+    }
+
+    /** 켜짐 상태(통과 모드 등)를 동그란 강조 배경으로 보여준다. */
+    public void setActive(ImageView button, boolean active) {
+        button.setBackgroundResource(active ? R.drawable.bg_overlay_active
+                : android.R.drawable.list_selector_background);
+    }
+
+    /** 위험 버튼(정지): 빨간 동그라미 */
+    public void setDanger(ImageView button) {
+        button.setBackgroundResource(R.drawable.bg_overlay_stop);
+    }
+
+    public void show() {
+        if (!view.isAttachedToWindow()) wm.addView(view, params);
+    }
+
+    public void hide() {
+        Overlays.remove(wm, view);
+    }
+
+    public boolean isShown() {
+        return view.isAttachedToWindow();
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void addHandle() {
+        ImageView handle = new ImageView(context);
+        int w = Overlays.dp(context, 32), h = Overlays.dp(context, 48);
+        handle.setLayoutParams(new LinearLayout.LayoutParams(w, h));
+        int p = Overlays.dp(context, 6);
+        handle.setPadding(p, Overlays.dp(context, 12), p, Overlays.dp(context, 12));
+        handle.setImageResource(R.drawable.ic_drag);
+        handle.setImageTintList(ColorStateList.valueOf(0x99FFFFFF));
+        handle.setContentDescription(context.getString(R.string.bar_move));
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY;
+            int startX, startY;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                        startX = params.x;
+                        startY = params.y;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        params.x = startX + Math.round(e.getRawX() - downX);
+                        params.y = startY + Math.round(e.getRawY() - downY);
+                        if (view.isAttachedToWindow()) wm.updateViewLayout(view, params);
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        });
+        view.addView(handle);
+    }
+}

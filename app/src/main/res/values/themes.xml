@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  디자인 시스템 테마 (Material 3, 라이트/다크 자동).
+  글자: 제목 TitleLarge 22sp · 카드 제목 TitleMedium 16sp · 본문 BodyMedium 14sp · 보조 LabelMedium 12sp
+  간격: 4dp 격자 (dimens.xml) · 모서리: 카드 12dp, 버튼 완전 둥근 20dp, 칩 8dp · 터치 영역 최소 48dp
+  버튼 위계: Filled(화면당 1개) → Tonal → Outlined → Danger(정지·삭제)
+-->
+<resources>
+    <style name="Theme.TapMacro" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorOnPrimary">@color/on_primary</item>
+        <item name="colorPrimaryContainer">@color/primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/primary_container</item>
+        <item name="colorOnSecondaryContainer">@color/on_primary_container</item>
+        <item name="android:colorBackground">@color/surface</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorSurfaceContainerLow">@color/surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_container_highest</item>
+        <item name="colorOnSurface">@color/on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/on_surface_variant</item>
+        <item name="colorOutline">@color/outline</item>
+        <item name="colorOutlineVariant">@color/outline_variant</item>
+        <item name="colorError">@color/danger</item>
+        <item name="colorOnError">@color/on_danger</item>
+        <item name="colorErrorContainer">@color/danger_container</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- 카드: 모서리 12dp, 그림자 없음, 면 색으로 구분 -->
+    <style name="Widget.TapMacro.Card" parent="Widget.Material3.CardView.Filled">
+        <item name="cardCornerRadius">@dimen/radius_card</item>
+        <item name="cardBackgroundColor">@color/surface_container</item>
+        <item name="contentPadding">@dimen/space_16</item>
+    </style>
+
+    <!-- 위험 버튼: 정지·삭제에만 -->
+    <style name="Widget.TapMacro.Button.Danger" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/danger</item>
+        <item name="android:textColor">@color/on_danger</item>
+    </style>
+
+    <!-- 구역 제목: 카드 묶음 위의 작은 제목 -->
+    <style name="TextAppearance.TapMacro.Section" parent="TextAppearance.Material3.TitleSmall">
+        <item name="android:textColor">@color/on_surface_variant</item>
+    </style>
+</resources>

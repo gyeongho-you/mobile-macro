@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.graphics.Path;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -14,6 +15,7 @@ import android.view.accessibility.AccessibilityEvent;
 
 import androidx.core.content.ContextCompat;
 
+import com.tapmacro.editor.EditorController;
 import com.tapmacro.engine.GesturePlanner;
 import com.tapmacro.engine.GestureSink;
 import com.tapmacro.engine.MacroRunner;
@@ -41,6 +43,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
     private MacroRunner.Listener uiListener;
     private boolean debugLog;
     private boolean receiverRegistered;
+    private EditorController editor;
 
     /** 서비스가 켜져 있으면 인스턴스, 꺼져 있으면 null */
     public static MacroService get() {
@@ -89,6 +92,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
     private void shutdown() {
         instance = null;
         if (runner != null) runner.stop();
+        closeEditor();
         if (overlay != null) overlay.hide();
         if (receiverRegistered) {
             unregisterReceiver(screenReceiver);
@@ -119,7 +123,40 @@ public class MacroService extends AccessibilityService implements GestureSink {
         return true; // 눌림·뗌 모두 소비해서 볼륨이 바뀌지 않게
     }
 
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (editor != null) editor.onScreenChanged();
+    }
+
     // ---- 외부(MainActivity 등)에서 쓰는 API ----
+
+    /** 다른 앱 위에 편집 툴바와 마커를 띄운다. */
+    public void openEditor() {
+        if (editor != null && editor.isOpen()) return;
+        editor = new EditorController(this, new EditorController.Runner() {
+            @Override
+            public boolean start(Macro macro, RunOptions options) {
+                return runner.start(macro, options);
+            }
+
+            @Override
+            public MacroRunner.State state() {
+                return runner.getState();
+            }
+        });
+        editor.setOnClosed(() -> editor = null);
+        editor.open();
+    }
+
+    public void closeEditor() {
+        if (editor != null) editor.close();
+        editor = null;
+    }
+
+    public boolean isEditorOpen() {
+        return editor != null && editor.isOpen();
+    }
 
     public boolean startMacro(Macro macro, RunOptions options) {
         return runner.start(macro, options);
@@ -196,11 +233,13 @@ public class MacroService extends AccessibilityService implements GestureSink {
         public void onStateChanged(MacroRunner.State state) {
             if (state == MacroRunner.State.IDLE) overlay.hide();
             else overlay.show(state == MacroRunner.State.PAUSED);
+            if (editor != null) editor.onRunStateChanged(state);
             if (uiListener != null) uiListener.onStateChanged(state);
         }
 
         @Override
         public void onGesture(int stepIndex, int repeat, int repeatCount, PlannedGesture gesture) {
+            if (editor != null) editor.onGesture(stepIndex);
             if (uiListener != null) uiListener.onGesture(stepIndex, repeat, repeatCount, gesture);
         }
 
