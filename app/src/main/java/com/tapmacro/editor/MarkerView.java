@@ -67,6 +67,9 @@ public class MarkerView extends View {
     private final Paint badge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint badgeText = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint contrast = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint waitRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** 색 대기 마커 바탕색 (호박색) */
+    private final int colorWait = 0xFFB26A00;
     private final Path arrow = new Path();
     private final int colorPrimary, colorOnPrimary, colorSelectedRing, colorRun, colorOnRun, colorEndFill;
 
@@ -120,6 +123,8 @@ public class MarkerView extends View {
         badgeText.setTextAlign(Paint.Align.CENTER);
         badgeText.setTypeface(Typeface.DEFAULT_BOLD);
         badgeText.setTextSize(sp(10));
+        waitRing.setStyle(Paint.Style.STROKE);
+        waitRing.setStrokeWidth(dp(5));
         contrast.setStyle(Paint.Style.STROKE);
         contrast.setStrokeWidth(dp(1.5f));
         contrast.setColor(0x80000000); // 밝은 화면 위에서도 마커 가장자리가 보이게
@@ -187,7 +192,17 @@ public class MarkerView extends View {
             int first = g.members.get(0);
             boolean isSel = g.members.contains(selected);
             boolean isRun = g.members.contains(highlight);
-            drawCircle(canvas, g.x, g.y, String.valueOf(first + 1), isSel, isRun, false);
+            Step firstStep = steps.get(first);
+            if (firstStep.type == StepType.WAIT_COLOR && firstStep.wait != null) {
+                // 색 대기: 바깥에 기다리는 색 고리 (검은 테두리로 어떤 배경에서도 보이게)
+                float rr = radius + dp(5);
+                waitRing.setColor(0xFF000000 | firstStep.wait.color);
+                canvas.drawCircle(g.x, g.y, rr, waitRing);
+                canvas.drawCircle(g.x, g.y, rr + dp(2.5f), contrast);
+                canvas.drawCircle(g.x, g.y, rr - dp(2.5f), contrast);
+            }
+            drawCircle(canvas, g.x, g.y, String.valueOf(first + 1), isSel, isRun, false,
+                    firstStep.type == StepType.WAIT_COLOR ? colorWait : colorPrimary);
             if (g.members.size() > 1) drawBadge(canvas, g.x, g.y, "+" + (g.members.size() - 1));
         }
         canvas.restore();
@@ -225,12 +240,12 @@ public class MarkerView extends View {
         arrow.moveTo(tipX, tipY);
         arrow.lineTo((float) (tipX - Math.cos(angle + 0.5) * wing), (float) (tipY - Math.sin(angle + 0.5) * wing));
         canvas.drawPath(arrow, line);
-        drawCircle(canvas, s.x2, s.y2, String.valueOf(index + 1), index == selected, isRun, true);
+        drawCircle(canvas, s.x2, s.y2, String.valueOf(index + 1), index == selected, isRun, true, colorPrimary);
     }
 
     private void drawCircle(Canvas canvas, float x, float y, String label,
-                            boolean isSelected, boolean isRun, boolean hollow) {
-        int main = isRun ? colorRun : colorPrimary;
+                            boolean isSelected, boolean isRun, boolean hollow, int baseColor) {
+        int main = isRun ? colorRun : baseColor;
         float r = isSelected ? radius * 1.15f : radius;
         if (hollow) {
             fill.setColor(colorEndFill);

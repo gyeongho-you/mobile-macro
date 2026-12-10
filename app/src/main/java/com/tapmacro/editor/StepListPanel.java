@@ -251,11 +251,17 @@ final class StepListPanel {
             Step s = host.steps().get(position);
             number.setText(String.valueOf(position + 1));
             boolean swipe = s.type == StepType.SWIPE;
-            title.setText(swipe ? R.string.type_swipe : R.string.type_tap);
+            title.setText(StepDetailPanel.typeName(s.type));
             String pos = swipe
                     ? context.getString(R.string.row_pos_swipe, (int) s.x1, (int) s.y1, (int) s.x2, (int) s.y2)
                     : context.getString(R.string.row_pos_tap, (int) s.x1, (int) s.y1);
-            detail.setText(context.getString(R.string.row_detail, pos, s.settings.repeatCount, s.settings.delayMs));
+            if (s.type == StepType.WAIT_COLOR && s.wait != null) {
+                detail.setText(context.getString(R.string.row_detail_wait, pos, s.wait.color & 0xFFFFFF,
+                        context.getString(s.wait.appear ? R.string.wait_appear : R.string.wait_disappear),
+                        s.wait.timeoutMs / 1000));
+            } else {
+                detail.setText(context.getString(R.string.row_detail, pos, s.settings.repeatCount, s.settings.delayMs));
+            }
             check.setVisibility(selecting ? View.VISIBLE : View.GONE);
             check.setChecked(checked.contains(position));
             boolean highlighted = selecting ? checked.contains(position) : position == host.selected();

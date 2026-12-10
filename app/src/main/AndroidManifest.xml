@@ -3,6 +3,9 @@
 
     <!-- 배터리 최적화 예외 요청 창을 띄울 때 필요 (3단계) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Android 7~10에서 색 대기용 화면 캡처(MediaProjection)를 포그라운드 서비스로 돌릴 때만 씀 (4단계) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <application
         android:allowBackup="true"
@@ -25,6 +28,18 @@
         <activity
             android:name=".DefaultsActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".capture.ProjectionPermissionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.TapMacro.Transparent" />
+
+        <service
+            android:name=".capture.ProjectionService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <service
             android:name=".MacroService"

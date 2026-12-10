@@ -2,6 +2,7 @@ package com.tapmacro.engine;
 
 import com.tapmacro.model.Macro;
 import com.tapmacro.model.Step;
+import com.tapmacro.model.StepType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +32,10 @@ public class MacroRunner {
         STOPPED,
         /** 시간 제한에 도달 */
         TIME_LIMIT,
+        /** 색 대기 시간 초과 (초과 시 동작이 정지일 때) */
+        WAIT_TIMEOUT,
+        /** 화면 색을 읽을 수 없음 (권한 없음 등) */
+        PROBE_FAILED,
         /** 연속 취소가 상한을 넘음 */
         TOO_MANY_CANCELS,
         /** 제스처를 보내지 못함 (서비스가 끊긴 경우 등) */
@@ -42,6 +47,9 @@ public class MacroRunner {
 
         /** 제스처를 보내기 직전. repeat는 1부터. 실행 중 마커 강조 등에 쓴다. */
         default void onGesture(int stepIndex, int repeat, int repeatCount, PlannedGesture gesture) {}
+
+        /** 색 대기 중. 검사할 때마다 남은 시간과 함께 불린다. */
+        default void onWait(int stepIndex, long remainingMs) {}
 
         /** 전체 반복의 새 회차 시작 (loop는 1부터, loopCount 0은 무한) */
         default void onLoop(int loop, int loopCount) {}
@@ -59,7 +67,10 @@ public class MacroRunner {
     private final Scheduler scheduler;
     private final GestureSink sink;
     private final GesturePlanner planner;
+    private ScreenProbe probe;
     private Listener listener = new Listener() {};
+    /** 지금 색 대기를 시작한 시각 (activeElapsedMs 기준) */
+    private long waitStartedAt;
 
     private State state = State.IDLE;
     /** start/stop마다 바뀐다. 이전 실행의 늦게 온 콜백을 무시하는 데 쓴다. */
@@ -99,6 +110,11 @@ public class MacroRunner {
 
     public void setListener(Listener listener) {
         this.listener = listener != null ? listener : new Listener() {};
+    }
+
+    /** 색 대기 단계에 쓸 화면 읽기. 없으면 대기 단계에서 PROBE_FAILED로 끝난다. */
+    public void setProbe(ScreenProbe probe) {
+        this.probe = probe;
     }
 
     public State getState() {
@@ -190,7 +206,90 @@ public class MacroRunner {
     private void beginStep() {
         Step step = steps.get(index);
         long wait = options.ignoreDelay ? 0 : planner.delayBefore(step);
-        schedule(this::fireNewGesture, wait);
+        schedule(step.type == StepType.WAIT_COLOR ? this::beginWait : this::fireNewGesture, wait);
+    }
+
+    // ---- 색 대기 ----
+
+    private void beginWait() {
+        Step step = steps.get(index);
+        waitStartedAt = activeElapsedMs();
+        listener.log("색 대기 시작: 단계 " + (index + 1) + String.format(" (%.0f,%.0f) #%06X %s, %d초",
+                step.x1, step.y1, step.wait.color, step.wait.appear ? "나타날 때까지" : "사라질 때까지",
+                step.wait.timeoutMs / 1000));
+        listener.onWait(index, step.wait.timeoutMs);
+        poll();
+    }
+
+    private void poll() {
+        if (probe == null) {
+            listener.log("화면 읽기를 쓸 수 없음");
+            finish(EndReason.PROBE_FAILED);
+            return;
+        }
+        final int gen = generation;
+        final Step step = steps.get(index);
+        inFlight = true;
+        probe.sample(new int[]{Math.round(step.x1)}, new int[]{Math.round(step.y1)}, new ScreenProbe.Callback() {
+            @Override
+            public void onColors(int[] argb) {
+                if (gen != generation) return;
+                inFlight = false;
+                if (step.wait.satisfiedBy(argb[0])) {
+                    listener.log(String.format("색 조건 맞음: 단계 %d, 읽은 색 #%06X", index + 1, argb[0] & 0xFFFFFF));
+                    advanceStep();
+                } else {
+                    waitMore(step);
+                }
+            }
+
+            @Override
+            public void onError(String reason, boolean fatal) {
+                if (gen != generation) return;
+                inFlight = false;
+                listener.log("화면 읽기 실패" + (fatal ? " (중단)" : "") + ": " + reason);
+                if (fatal) finish(EndReason.PROBE_FAILED);
+                else waitMore(step);
+            }
+        });
+    }
+
+    private void waitMore(Step step) {
+        long waited = activeElapsedMs() - waitStartedAt;
+        long remaining = step.wait.timeoutMs - waited;
+        if (remaining <= 0) {
+            onWaitTimeout(step);
+            return;
+        }
+        listener.onWait(index, remaining);
+        schedule(this::poll, Math.min(ScreenProbe.pollInterval(waited), remaining));
+    }
+
+    private void onWaitTimeout(Step step) {
+        switch (step.wait.onTimeout) {
+            case NEXT:
+                listener.log("대기 시간 초과: 단계 " + (index + 1) + ", 다음 단계로");
+                advanceStep();
+                return;
+            case GOTO:
+                int target = -1;
+                for (int i = 0; i < steps.size(); i++) {
+                    if (steps.get(i).id.equals(step.wait.gotoStepId)) target = i;
+                }
+                if (target < options.start || target > options.end) {
+                    listener.log("대기 시간 초과: 이동할 단계가 없거나 실행 구간 밖, 정지");
+                    finish(EndReason.WAIT_TIMEOUT);
+                    return;
+                }
+                listener.log("대기 시간 초과: 단계 " + (index + 1) + " → " + (target + 1) + "번으로 이동");
+                index = target;
+                repeatsDone = 0;
+                beginStep();
+                return;
+            default:
+                listener.log("대기 시간 초과: 단계 " + (index + 1) + ", 정지");
+                finish(EndReason.WAIT_TIMEOUT);
+        }
     }
 
     private void fireNewGesture() {
@@ -247,6 +346,11 @@ public class MacroRunner {
             schedule(this::fireNewGesture, wait);
             return;
         }
+        advanceStep();
+    }
+
+    /** 현재 단계를 마치고 다음 단계(또는 다음 회차, 끝)로 */
+    private void advanceStep() {
         index++;
         repeatsDone = 0;
         if (index <= options.end) {

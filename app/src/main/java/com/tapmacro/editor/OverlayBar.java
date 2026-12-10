@@ -61,6 +61,18 @@ public final class OverlayBar {
         return b;
     }
 
+    /** 짧은 글자 표시 (대기 남은 시간 등). 처음에는 숨김. */
+    public android.widget.TextView addText() {
+        android.widget.TextView t = new android.widget.TextView(context);
+        t.setTextColor(ContextCompat.getColor(context, R.color.overlay_icon));
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+        int p = Overlays.dp(context, 8);
+        t.setPadding(p, 0, p, 0);
+        t.setVisibility(View.GONE);
+        view.addView(t);
+        return t;
+    }
+
     /** 켜짐 상태(통과 모드 등)를 동그란 강조 배경으로 보여준다. */
     public void setActive(ImageView button, boolean active) {
         button.setBackgroundResource(active ? R.drawable.bg_overlay_active

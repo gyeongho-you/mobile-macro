@@ -50,9 +50,20 @@
         android:paddingTop="@dimen/space_16"
         android:paddingEnd="@dimen/space_24">
 
-        <include
-            android:id="@+id/detailForm"
-            layout="@layout/view_settings_form" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <include
+                android:id="@+id/detailForm"
+                layout="@layout/view_settings_form" />
+
+            <include
+                android:id="@+id/waitForm"
+                layout="@layout/view_wait_form"
+                android:visibility="gone" />
+        </LinearLayout>
     </ScrollView>
 
     <!-- 단계 하나일 때만: 되돌리기 · 테스트 · 복제 · 삭제 -->

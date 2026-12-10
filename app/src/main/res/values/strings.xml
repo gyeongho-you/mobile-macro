@@ -128,6 +128,35 @@
     <string name="end_cancels">화면 터치 등으로 계속 취소되어 정지했어요</string>
     <string name="end_dispatch_failed">제스처를 보내지 못해 정지했어요. 접근성 서비스를 확인하세요.</string>
 
+    <!-- 4단계: 색 대기 -->
+    <string name="type_wait">색 대기</string>
+    <string name="bar_add_wait">색 대기 추가</string>
+    <string name="wait_added_hint">색 대기 단계를 추가했어요. 동그라미를 검사할 위치로 끌고, 길게 눌러 \'화면에서 색 가져오기\'를 하세요.</string>
+    <string name="f_wait_color">기다릴 색</string>
+    <string name="pick_color">이 위치의 지금 화면 색 가져오기</string>
+    <string name="pick_color_failed">색을 읽지 못했어요: %1$s</string>
+    <string name="wait_appear">이 색이 될 때까지</string>
+    <string name="wait_disappear">이 색이 아닐 때까지</string>
+    <string name="f_wait_tolerance">허용 차이 (0~255)</string>
+    <string name="f_wait_timeout">시간 제한</string>
+    <string name="unit_sec">초</string>
+    <string name="unit_step">번</string>
+    <string name="wait_on_timeout">시간 초과 시</string>
+    <string name="timeout_stop">정지</string>
+    <string name="timeout_next">다음 단계</string>
+    <string name="timeout_goto">단계로 이동</string>
+    <string name="f_wait_goto">이동할 단계 번호</string>
+    <string name="wait_hint">검사할 때만 화면을 한 장 받아 이 점의 색만 읽어요. 처음 30초는 0.33초마다, 5분까지 1초, 그 뒤로는 2.5초마다 확인합니다. 허용 차이는 R·G·B 각각 이만큼까지 같은 색으로 봐요.</string>
+    <string name="err_color">6자리 16진수 (예: FF8800)</string>
+    <string name="row_detail_wait">%1$s · #%2$06X %3$s · %4$d초</string>
+    <string name="wait_remaining">대기 %1$d초</string>
+    <string name="end_wait_timeout">색 대기 시간이 지나 정지했어요</string>
+    <string name="end_probe_failed">화면 색을 읽을 수 없어 정지했어요</string>
+    <string name="capture_channel">화면 캡처 (색 대기)</string>
+    <string name="capture_notification">색 대기 단계를 위해 화면을 확인하는 중</string>
+    <string name="capture_denied">화면 캡처를 허용해야 색 대기 단계를 실행할 수 있어요</string>
+    <string name="capture_needs_run">Android 10 이하에서는 매크로 실행 때 화면 캡처를 허용한 뒤에만 색을 읽을 수 있어요. 색을 직접 입력해 주세요.</string>
+
     <!-- 표시 옵션 -->
     <string name="display_title">표시 옵션</string>
     <string name="display_order_lines">순서 선 보기</string>

@@ -9,11 +9,13 @@ import java.util.UUID;
 public class Step {
     public String id;
     public StepType type;
-    /** 탭 위치, 또는 스와이프 시작점 */
+    /** 탭 위치, 스와이프 시작점, 또는 색 대기 검사 위치 */
     public float x1, y1;
-    /** 스와이프 끝점 (탭이면 쓰지 않음) */
+    /** 스와이프 끝점 (탭·대기면 쓰지 않음) */
     public float x2, y2;
     public StepSettings settings;
+    /** 색 대기 조건 (WAIT_COLOR일 때만) */
+    public WaitCondition wait;
 
     public Step() {
         // Gson용
@@ -43,6 +45,15 @@ public class Step {
         return s;
     }
 
+    /** 색 대기. 단계 전 지연만 defaults에서 가져오고 반복은 쓰지 않는다. */
+    public static Step waitColor(float x, float y, StepSettings defaults, WaitCondition condition) {
+        Step s = tap(x, y, defaults);
+        s.type = StepType.WAIT_COLOR;
+        s.settings.repeatCount = 1;
+        s.wait = condition.copy();
+        return s;
+    }
+
     /** 복제: 값은 같고 id만 새로 받는다. */
     public Step duplicate() {
         Step s = new Step();
@@ -53,6 +64,7 @@ public class Step {
         s.x2 = x2;
         s.y2 = y2;
         s.settings = settings.copy();
+        s.wait = wait != null ? wait.copy() : null;
         return s;
     }
 
@@ -62,6 +74,12 @@ public class Step {
         if (type == null) type = StepType.TAP;
         if (settings == null) settings = defaults.copy();
         settings.normalize();
+        if (type == StepType.WAIT_COLOR) {
+            if (wait == null) wait = new WaitCondition();
+            wait.normalize();
+        } else {
+            wait = null;
+        }
     }
 
     private static String newId() {

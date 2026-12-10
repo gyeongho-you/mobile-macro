@@ -2,6 +2,7 @@
 <!--
   canPerformGestures: dispatchGesture()로 탭·스와이프를 보내기 위해 필요
   canRequestFilterKeyEvents + flagRequestFilterKeyEvents: 실행 중 볼륨 키로 정지하기 위해 필요
+  canTakeScreenshot: Android 11+에서 색 대기 단계가 검사할 때만 화면을 한 장 받기 위해 필요
   accessibilityEventTypes는 지정하지 않음: 쓰지 않는 이벤트로 서비스를 깨우지 않게 (대기 중 배터리 절약)
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
@@ -10,4 +11,5 @@
     android:canPerformGestures="true"
     android:canRequestFilterKeyEvents="true"
     android:canRetrieveWindowContent="false"
+    android:canTakeScreenshot="true"
     android:description="@string/service_description" />

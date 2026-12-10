@@ -9,6 +9,7 @@ import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.Path;
+import android.os.Build;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
@@ -16,7 +17,13 @@ import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
 
+import com.tapmacro.capture.ProjectionPermissionActivity;
+import com.tapmacro.capture.ProjectionProbe;
+import com.tapmacro.capture.ProjectionService;
+import com.tapmacro.capture.ScreenshotProbe;
 import com.tapmacro.editor.EditorController;
+import com.tapmacro.engine.ScreenProbe;
+import com.tapmacro.model.StepType;
 import com.tapmacro.engine.GestureBatch;
 import com.tapmacro.engine.GesturePlanner;
 import com.tapmacro.engine.GestureSink;
@@ -48,6 +55,9 @@ public class MacroService extends AccessibilityService implements GestureSink {
     private EditorController editor;
     /** 이번 실행 동안 화면 밝기를 최저로 */
     private boolean dimWhileRunning;
+    /** 화면 캡처 동의를 기다리는 실행 (Android 10 이하) */
+    private Macro pendingMacro;
+    private RunOptions pendingOptions;
 
     /** 서비스가 켜져 있으면 인스턴스, 꺼져 있으면 null */
     public static MacroService get() {
@@ -61,7 +71,8 @@ public class MacroService extends AccessibilityService implements GestureSink {
 
         runner = new MacroRunner(new HandlerScheduler(), this, new GesturePlanner(new Random()));
         runner.setListener(runnerListener);
-        overlay = new ControlOverlay(this, new ControlOverlay.Actions() {
+        runner.setProbe(probe);
+        overlay =new ControlOverlay(this, new ControlOverlay.Actions() {
             @Override
             public void onPauseResume() {
                 if (runner.getState() == MacroRunner.State.PAUSED) runner.resume();
@@ -97,6 +108,8 @@ public class MacroService extends AccessibilityService implements GestureSink {
         instance = null;
         if (runner != null) runner.stop();
         closeEditor();
+        pendingMacro = null;
+        if (Build.VERSION.SDK_INT < 30) ProjectionService.stop(this);
         if (overlay != null) overlay.hide();
         if (receiverRegistered) {
             unregisterReceiver(screenReceiver);
@@ -148,6 +161,11 @@ public class MacroService extends AccessibilityService implements GestureSink {
             public MacroRunner.State state() {
                 return runner.getState();
             }
+
+            @Override
+            public void sampleColor(int x, int y, ScreenProbe.Callback callback) {
+                MacroService.this.sampleColor(x, y, callback);
+            }
         });
         editor.setOnClosed(() -> editor = null);
         editor.open();
@@ -164,8 +182,54 @@ public class MacroService extends AccessibilityService implements GestureSink {
 
     public boolean startMacro(Macro macro, RunOptions options) {
         dimWhileRunning = RunPrefs.load(this).dimScreen;
+        // Android 10 이하에서 색 대기가 있으면 먼저 화면 캡처 동의를 받는다
+        if (Build.VERSION.SDK_INT < 30 && hasWaitStep(macro, options) && ProjectionProbe.active() == null) {
+            pendingMacro = macro;
+            pendingOptions = options;
+            startActivity(new Intent(this, ProjectionPermissionActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            return true;
+        }
         return runner.start(macro, options);
     }
+
+    /** ProjectionService·동의 화면이 알려줌 */
+    public void onProjectionResult(boolean granted) {
+        Macro m = pendingMacro;
+        RunOptions o = pendingOptions;
+        pendingMacro = null;
+        pendingOptions = null;
+        if (m == null) return;
+        if (granted) {
+            runner.start(m, o);
+        } else {
+            Toast.makeText(this, R.string.capture_denied, Toast.LENGTH_LONG).show();
+            ProjectionService.stop(this);
+        }
+    }
+
+    private static boolean hasWaitStep(Macro macro, RunOptions o) {
+        for (int i = Math.max(0, o.start); i <= o.end && i < macro.steps.size(); i++) {
+            if (macro.steps.get(i).type == StepType.WAIT_COLOR) return true;
+        }
+        return false;
+    }
+
+    /** 화면의 한 점 색 읽기 (편집기의 "화면에서 색 가져오기") */
+    public void sampleColor(int x, int y, ScreenProbe.Callback callback) {
+        probe.sample(new int[]{x}, new int[]{y}, callback);
+    }
+
+    /** Android 11+는 takeScreenshot, 10 이하는 동의받은 MediaProjection */
+    private final ScreenProbe probe = (xs, ys, cb) -> {
+        if (Build.VERSION.SDK_INT >= 30) {
+            new ScreenshotProbe(this).sample(xs, ys, cb);
+            return;
+        }
+        ProjectionProbe p = ProjectionProbe.active();
+        if (p == null) cb.onError(getString(R.string.capture_needs_run), true);
+        else p.sample(xs, ys, cb);
+    };
 
     /** 편집기가 들고 있는 매크로를 바로 저장 (내보내기 전 등) */
     public void flushEditor() {
@@ -271,14 +335,25 @@ public class MacroService extends AccessibilityService implements GestureSink {
 
         @Override
         public void onGesture(int stepIndex, int repeat, int repeatCount, PlannedGesture gesture) {
+            overlay.setWaitRemaining(-1);
             if (editor != null) editor.onGesture(stepIndex);
             if (uiListener != null) uiListener.onGesture(stepIndex, repeat, repeatCount, gesture);
         }
 
         @Override
+        public void onWait(int stepIndex, long remainingMs) {
+            overlay.setWaitRemaining(remainingMs);
+            if (editor != null) editor.onGesture(stepIndex);
+        }
+
+        @Override
         public void onFinished(MacroRunner.EndReason reason) {
+            overlay.setWaitRemaining(-1);
+            if (Build.VERSION.SDK_INT < 30) ProjectionService.stop(MacroService.this);
             int msg = 0;
             if (reason == MacroRunner.EndReason.TIME_LIMIT) msg = R.string.end_time_limit;
+            else if (reason == MacroRunner.EndReason.WAIT_TIMEOUT) msg = R.string.end_wait_timeout;
+            else if (reason == MacroRunner.EndReason.PROBE_FAILED) msg = R.string.end_probe_failed;
             else if (reason == MacroRunner.EndReason.TOO_MANY_CANCELS) msg = R.string.end_cancels;
             else if (reason == MacroRunner.EndReason.DISPATCH_FAILED) msg = R.string.end_dispatch_failed;
             if (msg != 0) Toast.makeText(MacroService.this, msg, Toast.LENGTH_LONG).show();

@@ -30,6 +30,7 @@ class ControlOverlay {
     private final Actions actions;
     private OverlayBar bar;
     private ImageView pauseButton;
+    private android.widget.TextView waitText;
 
     ControlOverlay(Context context, Actions actions) {
         this.context = context;
@@ -49,6 +50,7 @@ class ControlOverlay {
             ImageView stop = bar.addButton(R.drawable.ic_stop, context.getString(R.string.bar_stop),
                     v -> actions.onStop());
             bar.setDanger(stop);
+            waitText = bar.addText();
         }
         WindowManager.LayoutParams p = bar.params;
         if (paused) {
@@ -67,5 +69,16 @@ class ControlOverlay {
 
     void hide() {
         if (bar != null) bar.hide();
+    }
+
+    /** 색 대기 남은 시간. 음수면 숨김. */
+    void setWaitRemaining(long remainingMs) {
+        if (waitText == null) return;
+        if (remainingMs < 0) {
+            waitText.setVisibility(android.view.View.GONE);
+            return;
+        }
+        waitText.setText(context.getString(R.string.wait_remaining, (remainingMs + 999) / 1000));
+        waitText.setVisibility(android.view.View.VISIBLE);
     }
 }

@@ -35,6 +35,9 @@ final class StepDetailPanel {
         void duplicateStep(int index);
 
         void deleteSteps(List<Integer> indices);
+
+        /** 오버레이를 잠깐 숨기고 화면의 (x, y) 색을 읽는다. 실패하면 null. */
+        void pickColor(int x, int y, java.util.function.Consumer<Integer> onColor);
     }
 
     private final Context context;
@@ -42,6 +45,8 @@ final class StepDetailPanel {
     private final Host host;
     private final PanelFrame frame;
     private final SettingsForm form;
+    private final View formRoot;
+    private final WaitForm waitForm;
     private final TextView title, subtitle;
     private final View extra;
     private final WindowManager.LayoutParams params;
@@ -57,7 +62,18 @@ final class StepDetailPanel {
         frame.addView(content);
         frame.setOnBack(this::hide);
 
-        form = new SettingsForm(content.findViewById(R.id.detailForm));
+        formRoot = content.findViewById(R.id.detailForm);
+        form = new SettingsForm(formRoot);
+        waitForm = new WaitForm(content.findViewById(R.id.waitForm));
+        waitForm.pickButton.setOnClickListener(v -> {
+            Step s = single();
+            if (s == null) return;
+            hide(); // 창이 캡처에 찍히지 않게
+            host.pickColor(Math.round(s.x1), Math.round(s.y1), color -> {
+                if (color != null) waitForm.setColor(color);
+                attach();
+            });
+        });
         title = content.findViewById(R.id.detailTitle);
         subtitle = content.findViewById(R.id.detailSubtitle);
         extra = content.findViewById(R.id.detailExtra);
@@ -67,7 +83,18 @@ final class StepDetailPanel {
         content.findViewById(R.id.btnDetailSave).setOnClickListener(v -> save());
         content.findViewById(R.id.btnResetDefaults).setOnClickListener(v -> {
             Step s = single();
-            if (s != null) form.fill(host.defaultsFor(s.type)); // 저장을 눌러야 적용
+            if (s == null) return;
+            // 저장을 눌러야 적용
+            if (s.type == StepType.WAIT_COLOR) {
+                Step d = s.duplicate();
+                d.settings = host.defaultsFor(StepType.TAP);
+                com.tapmacro.model.WaitCondition w = new com.tapmacro.model.WaitCondition();
+                w.color = s.wait.color; // 색은 유지
+                d.wait = w;
+                waitForm.fill(d, host.steps());
+            } else {
+                form.fill(host.defaultsFor(s.type));
+            }
         });
         content.findViewById(R.id.btnTestStep).setOnClickListener(v -> {
             if (targets.size() != 1) return;
@@ -97,14 +124,20 @@ final class StepDetailPanel {
     void showSingle(int index) {
         targets = java.util.Collections.singletonList(index);
         Step s = host.steps().get(index);
-        title.setText(context.getString(R.string.detail_title, index + 1,
-                context.getString(s.type == StepType.SWIPE ? R.string.type_swipe : R.string.type_tap)));
+        title.setText(context.getString(R.string.detail_title, index + 1, context.getString(typeName(s.type))));
         subtitle.setText(s.type == StepType.SWIPE
                 ? context.getString(R.string.detail_pos_swipe, (int) s.x1, (int) s.y1, (int) s.x2, (int) s.y2)
                 : context.getString(R.string.detail_pos_tap, (int) s.x1, (int) s.y1));
-        form.setBulk(false);
-        form.setType(s.type);
-        form.fill(s.settings);
+        boolean isWait = s.type == StepType.WAIT_COLOR;
+        formRoot.setVisibility(isWait ? View.GONE : View.VISIBLE);
+        waitForm.root.setVisibility(isWait ? View.VISIBLE : View.GONE);
+        if (isWait) {
+            waitForm.fill(s, host.steps());
+        } else {
+            form.setBulk(false);
+            form.setType(s.type);
+            form.fill(s.settings);
+        }
         extra.setVisibility(View.VISIBLE);
         attach();
     }
@@ -118,6 +151,8 @@ final class StepDetailPanel {
         targets = new java.util.ArrayList<>(indices);
         title.setText(context.getString(R.string.bulk_title, indices.size()));
         subtitle.setText(R.string.bulk_desc);
+        formRoot.setVisibility(View.VISIBLE);
+        waitForm.root.setVisibility(View.GONE);
         form.setBulk(true);
         form.setType(null);
         form.clear();
@@ -142,6 +177,12 @@ final class StepDetailPanel {
         frame.requestFocus();
     }
 
+    static int typeName(StepType type) {
+        if (type == StepType.SWIPE) return R.string.type_swipe;
+        if (type == StepType.WAIT_COLOR) return R.string.type_wait;
+        return R.string.type_tap;
+    }
+
     private Step single() {
         return targets != null && targets.size() == 1 ? host.steps().get(targets.get(0)) : null;
     }
@@ -149,7 +190,9 @@ final class StepDetailPanel {
     /** @return 저장했으면 true (입력 오류가 있으면 창을 그대로 둠) */
     private boolean save() {
         List<Step> steps = host.steps();
-        if (targets.size() == 1) {
+        if (targets.size() == 1 && steps.get(targets.get(0)).type == StepType.WAIT_COLOR) {
+            if (!waitForm.readInto(steps.get(targets.get(0)), steps)) return false;
+        } else if (targets.size() == 1) {
             StepSettings edited = steps.get(targets.get(0)).settings.copy();
             if (!form.readInto(edited)) return false;
             steps.get(targets.get(0)).settings = edited;

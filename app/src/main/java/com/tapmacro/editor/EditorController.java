@@ -13,6 +13,9 @@ import com.tapmacro.RunPrefs;
 import com.tapmacro.ScreenInfo;
 import com.tapmacro.engine.MacroRunner;
 import com.tapmacro.engine.RunOptions;
+import com.tapmacro.engine.ScreenProbe;
+import com.tapmacro.model.WaitCondition;
+import android.view.View;
 import com.tapmacro.model.Macro;
 import com.tapmacro.model.Step;
 import com.tapmacro.model.StepSettings;
@@ -39,6 +42,8 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         boolean start(Macro macro, RunOptions options);
 
         MacroRunner.State state();
+
+        void sampleColor(int x, int y, ScreenProbe.Callback callback);
     }
 
     private final Context themed;
@@ -81,6 +86,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         toolbar = new OverlayBar(themed, wm, Overlays.dp(themed, 16), Overlays.dp(themed, 96));
         toolbar.addButton(R.drawable.ic_tap, themed.getString(R.string.bar_add_tap), v -> addStep(StepType.TAP));
         toolbar.addButton(R.drawable.ic_swipe, themed.getString(R.string.bar_add_swipe), v -> addStep(StepType.SWIPE));
+        toolbar.addButton(R.drawable.ic_wait, themed.getString(R.string.bar_add_wait), v -> addStep(StepType.WAIT_COLOR));
         toolbar.addButton(R.drawable.ic_list, themed.getString(R.string.bar_list), v -> toggleList());
         toolbar.addButton(R.drawable.ic_eye, themed.getString(R.string.bar_display), v -> toggleDisplay());
         passButton = toolbar.addButton(R.drawable.ic_pan, themed.getString(R.string.bar_pass), v -> setPassThrough(!passThrough));
@@ -176,6 +182,8 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             float len = Math.min(screen.width, screen.height) * 0.25f;
             float endY = cy - len >= 0 ? cy - len : Math.min(screen.height - 1, cy + len);
             step = Step.swipe(cx, cy, cx, endY, defaults.forNewStep(StepType.SWIPE));
+        } else if (type == StepType.WAIT_COLOR) {
+            step = Step.waitColor(cx, cy, defaults.forNewStep(StepType.TAP), new WaitCondition());
         } else {
             step = Step.tap(cx, cy, defaults.forNewStep(StepType.TAP));
         }
@@ -184,6 +192,43 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         if (passThrough) setPassThrough(false); // 새 마커를 바로 끌 수 있게
         select(at);
         onStepsChanged();
+        if (type == StepType.WAIT_COLOR) {
+            Toast.makeText(themed, R.string.wait_added_hint, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ---- 색 가져오기: 오버레이를 모두 숨긴 뒤 한 장 찍고 되돌린다 ----
+
+    @Override
+    public void pickColor(int x, int y, java.util.function.Consumer<Integer> onColor) {
+        markers.setVisibility(View.INVISIBLE);
+        toolbar.hide();
+        boolean listWasShown = list.isShown();
+        boolean displayWasShown = display.isShown();
+        list.hide();
+        display.hide();
+        Runnable restore = () -> {
+            if (!open) return;
+            markers.setVisibility(View.VISIBLE);
+            if (!running) toolbar.show();
+            if (listWasShown) list.show();
+            if (displayWasShown) display.show();
+        };
+        // 창이 실제로 사라진 화면이 그려질 때까지 조금 기다린다
+        markers.postDelayed(() -> runner.sampleColor(x, y, new ScreenProbe.Callback() {
+            @Override
+            public void onColors(int[] argb) {
+                restore.run();
+                onColor.accept(argb[0] & 0xFFFFFF);
+            }
+
+            @Override
+            public void onError(String reason, boolean fatal) {
+                restore.run();
+                Toast.makeText(themed, themed.getString(R.string.pick_color_failed, reason), Toast.LENGTH_LONG).show();
+                onColor.accept(null);
+            }
+        }), 200);
     }
 
     private void toggleList() {
