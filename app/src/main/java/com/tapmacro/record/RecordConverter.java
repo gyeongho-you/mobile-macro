@@ -10,7 +10,9 @@ import java.util.List;
 /**
  * 녹화한 터치들을 단계 목록으로 바꾼다.
  * - 내린 위치에서 tapSlop 이상 움직이지 않았으면 탭, 넘었으면 스와이프 (시작점·끝점).
- * - 누른 시간 → 터치(스와이프) 시간, 이전 터치를 뗀 뒤 다음을 내리기까지의 간격 → 다음 단계 지연.
+ * - 누른 시간 → 터치(스와이프) 시간, 이전 터치가 끝난 뒤 다음 터치가 시작되기까지의 간격 → 다음 단계 지연.
+ *   전달 모드에서는 앱이 실제로 받은 시각(다시 보낸 제스처의 시작·끝)으로 잰다. 손가락 기준으로 재면
+ *   다시 보내는 데 걸린 시간(누른 시간 + 약 0.1초)만큼 실행이 녹화보다 빨라진다.
  * - 나머지 값(반복 1회, 랜덤 등)은 툴바 세션의 기본 설정 스냅샷에서 가져온다.
  */
 public final class RecordConverter {
@@ -34,7 +36,7 @@ public final class RecordConverter {
                     : Step.tap(s.startX(), s.startY(), tapDefaults);
             StepSettings st = step.settings;
             st.repeatCount = 1;
-            st.delayMs = Math.max(0, s.downTime - prevUp);
+            st.delayMs = Math.max(0, s.startReference() - prevUp);
             st.durationMs = s.durationMs();
             st.normalize();
             steps.add(step);

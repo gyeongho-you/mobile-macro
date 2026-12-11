@@ -58,7 +58,7 @@
         android:paddingEnd="@dimen/space_16"
         android:text="@string/display_near" />
 
-    <!-- 진하기: 마커 / 투명하게 한 툴바 -->
+    <!-- 진하기·투명도: 마커 / 툴바 / 단계 목록 -->
     <TextView
         android:id="@+id/txtBarOpacity"
         android:layout_width="wrap_content"
@@ -92,7 +92,24 @@
         android:layout_marginEnd="@dimen/space_8"
         android:stepSize="5"
         android:valueFrom="0"
-        android:valueTo="60" />
+        android:valueTo="80" />
+
+    <TextView
+        android:id="@+id/txtListClear"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_16"
+        android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+    <com.google.android.material.slider.Slider
+        android:id="@+id/sliderListClear"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_8"
+        android:layout_marginEnd="@dimen/space_8"
+        android:stepSize="5"
+        android:valueFrom="0"
+        android:valueTo="80" />
 
     <TextView
         android:layout_width="match_parent"

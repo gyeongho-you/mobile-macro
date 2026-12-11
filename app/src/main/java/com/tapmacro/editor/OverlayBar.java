@@ -148,11 +148,11 @@ public final class OverlayBar {
     }
 
     /**
-     * 투명 모드: 진하기를 낮추고 터치를 받지 않는다 (아래 화면이 눌림).
+     * 투명 모드: 진하기를 alpha로 두고, 켜면 터치를 받지 않는다 (아래 화면이 눌림).
      * 되돌리는 버튼은 막대 바깥의 따로 뜬 작은 창이 맡는다.
      */
     public void setGhost(boolean ghost, float alpha) {
-        view.setAlpha(ghost ? alpha : 1f);
+        view.setAlpha(alpha);
         Overlays.setTouchable(wm, view, params, !ghost);
     }
 

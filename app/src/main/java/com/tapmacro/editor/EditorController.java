@@ -142,6 +142,8 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         history.reset(macro.steps);
         buildToolbar();
         markers.setAlpha(prefs.markerAlpha());
+        toolbar.setRestingAlpha(prefs.toolbarAlpha());
+        list.setAlpha(prefs.listAlpha());
     }
 
     /** 닫힌 뒤 서비스에 알릴 것 */
@@ -163,7 +165,8 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     private void applyDisplay() {
         markers.relayout();
         markers.setAlpha(prefs.markerAlpha());
-        if (ghost) toolbar.setGhost(true, prefs.ghostAlpha());
+        toolbar.setGhost(ghost, ghost ? prefs.ghostAlpha() : prefs.toolbarAlpha());
+        list.setAlpha(prefs.listAlpha());
         applyTouch();
     }
 
@@ -257,7 +260,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     /** 툴바 투명: 진하기를 낮추고 눌리지 않게. 작은 버튼으로 되돌린다. */
     private void setGhost(boolean on) {
         ghost = on;
-        toolbar.setGhost(on, prefs.ghostAlpha());
+        toolbar.setGhost(on, on ? prefs.ghostAlpha() : prefs.toolbarAlpha());
         if (on) {
             ghostHandle.params.x = toolbar.params.x;
             ghostHandle.params.y = Math.max(0, toolbar.params.y - Overlays.dp(themed, 48));
@@ -593,11 +596,16 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     @Override
     public void pin(int index) {
         if (index < 0 || index >= macro.steps.size()) return;
+        if (index == pinned) {
+            // 고정한 단계의 📌를 다시 누르면 고정을 푼다 (목록은 그대로)
+            unpin();
+            return;
+        }
         pinned = index;
         selected = index;
         markers.setPinned(index);
         markers.setSelected(index);
-        list.hide();
+        if (list.isShown()) list.refresh(); // 목록은 열어 둔다 (📌 색만 바뀜)
         applyTouch();
         buildToolbar();
     }
@@ -610,6 +618,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     private void unpin() {
         pinned = -1;
         markers.setPinned(-1);
+        if (list.isShown()) list.refresh();
         applyTouch();
         buildToolbar();
     }

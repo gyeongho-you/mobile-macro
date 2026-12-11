@@ -156,6 +156,11 @@ final class StepListPanel {
         return Overlays.isAdded(frame);
     }
 
+    /** 목록 투명도 (뒤의 마커가 비쳐 보이게) */
+    void setAlpha(float alpha) {
+        frame.setAlpha(alpha);
+    }
+
     void show() {
         ScreenInfo screen = ScreenInfo.of(context);
         params.width = Math.min(Math.round(screen.width * 0.96f), Overlays.dp(context, 480));

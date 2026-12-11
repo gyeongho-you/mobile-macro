@@ -76,23 +76,32 @@ final class DisplayPanel {
             prefs.save(context);
         });
 
-        // 진하기 (마커 / 투명하게 한 툴바)
+        // 진하기·투명도 (마커 / 툴바 / 단계 목록)
         Slider barOp = content.findViewById(R.id.sliderBarOpacity);
         Slider panelOp = content.findViewById(R.id.sliderPanelOpacity);
+        Slider listOp = content.findViewById(R.id.sliderListClear);
         TextView barOpText = content.findViewById(R.id.txtBarOpacity);
         TextView panelOpText = content.findViewById(R.id.txtPanelOpacity);
+        TextView listOpText = content.findViewById(R.id.txtListClear);
         barOp.setValue(Math.round(prefs.markerOpacity / 5f) * 5);
-        panelOp.setValue(Math.round(prefs.ghostOpacity / 5f) * 5);
+        panelOp.setValue(Math.round(prefs.toolbarClear / 5f) * 5);
+        listOp.setValue(Math.round(prefs.listClear / 5f) * 5);
         barOpText.setText(context.getString(R.string.opacity_marker, prefs.markerOpacity));
-        panelOpText.setText(context.getString(R.string.opacity_ghost, prefs.ghostOpacity));
+        panelOpText.setText(context.getString(R.string.clear_toolbar, prefs.toolbarClear));
+        listOpText.setText(context.getString(R.string.clear_list, prefs.listClear));
         barOp.addOnChangeListener((s, value, fromUser) -> {
             prefs.markerOpacity = OverlayPrefs.clampMarker(Math.round(value));
             barOpText.setText(context.getString(R.string.opacity_marker, prefs.markerOpacity));
             onChanged.run();
         });
         panelOp.addOnChangeListener((s, value, fromUser) -> {
-            prefs.ghostOpacity = OverlayPrefs.clampGhost(Math.round(value));
-            panelOpText.setText(context.getString(R.string.opacity_ghost, prefs.ghostOpacity));
+            prefs.toolbarClear = OverlayPrefs.clampClear(Math.round(value));
+            panelOpText.setText(context.getString(R.string.clear_toolbar, prefs.toolbarClear));
+            onChanged.run();
+        });
+        listOp.addOnChangeListener((s, value, fromUser) -> {
+            prefs.listClear = OverlayPrefs.clampClear(Math.round(value));
+            listOpText.setText(context.getString(R.string.clear_list, prefs.listClear));
             onChanged.run();
         });
         // 끌기가 끝났을 때만 저장 (끄는 동안 파일을 계속 쓰지 않게)
@@ -108,6 +117,7 @@ final class DisplayPanel {
         };
         barOp.addOnSliderTouchListener(saveOnRelease);
         panelOp.addOnSliderTouchListener(saveOnRelease);
+        listOp.addOnSliderTouchListener(saveOnRelease);
 
         params = Overlays.floating(0, WindowManager.LayoutParams.WRAP_CONTENT, false);
         params.gravity = Gravity.CENTER;

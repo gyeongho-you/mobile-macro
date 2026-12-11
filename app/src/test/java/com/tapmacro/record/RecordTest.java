@@ -23,6 +23,23 @@ public class RecordTest {
     }
 
     @Test
+    public void passThroughDelaysUseWhenTheAppGotTheTouch() {
+        // 전달 모드: 손가락은 1000~1080에 눌렀지만 앱은 1200~1280에 받았다.
+        // 다음 터치는 손가락 1500, 앱 1700 → 앱이 겪은 간격은 1700 - 1280 = 420ms.
+        RecordedStroke a = stroke(1_000, 1_080, 100, 100);
+        a.sentAt = 1_200;
+        a.releasedAt = 1_280;
+        RecordedStroke b = stroke(1_500, 1_580, 200, 200);
+        b.sentAt = 1_700;
+        b.releasedAt = 1_780;
+        List<Step> steps = RecordConverter.convert(java.util.Arrays.asList(a, b), 500, 10,
+                new StepSettings(), new StepSettings());
+        assertEquals(700, steps.get(0).settings.delayMs); // 녹화 시작 500 → 앱이 받은 1200
+        assertEquals(420, steps.get(1).settings.delayMs);
+        assertEquals(80, steps.get(1).settings.durationMs);
+    }
+
+    @Test
     public void smallMovementIsTapLargeIsSwipe() {
         StepSettings tap = new StepSettings();
         tap.randomDistancePx = 7;

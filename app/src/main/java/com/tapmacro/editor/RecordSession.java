@@ -120,6 +120,7 @@ final class RecordSession {
                 replaying = false;
                 return;
             }
+            s.sentAt = SystemClock.uptimeMillis(); // 앱이 이 터치를 받기 시작하는 때
             host.replay(path, Math.min(s.durationMs(), 60_000), () -> {
             s.releasedAt = SystemClock.uptimeMillis();
             replaying = false;

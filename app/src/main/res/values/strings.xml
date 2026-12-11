@@ -247,8 +247,9 @@
     <string name="run_end_repeat">1번부터 다시</string>
     <string name="run_repeat_inf">무제한</string>
     <string name="opacity_marker">마커 진하기: %1$d%%</string>
-    <string name="opacity_ghost">투명하게 한 툴바 진하기: %1$d%%</string>
-    <string name="opacity_help">마커는 잡고 있는 동안 진하게 보여요. 툴바를 투명하게 하면 툴바는 눌리지 않아요.</string>
+    <string name="clear_toolbar">툴바 투명도: %1$d%%</string>
+    <string name="clear_list">단계 목록 투명도: %1$d%%</string>
+    <string name="opacity_help">마커는 잡고 있는 동안 진하게 보여요. 툴바·목록은 투명해도 그대로 눌려요. ⋯ → 툴바 투명하게를 켜면 툴바가 더 흐려지고 눌리지 않아요(아래 화면이 눌림).</string>
     <string name="run_progress">%1$d/%2$d 단계</string>
     <string name="run_progress_loop">%1$d/%2$d 단계 · 반복 %3$d/%4$d</string>
     <string name="run_progress_loop_inf">%1$d/%2$d 단계 · 반복 %3$d/∞</string>

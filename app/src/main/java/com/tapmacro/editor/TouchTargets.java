@@ -29,6 +29,9 @@ final class TouchTargets {
     private final MarkerView markers;
     private final List<View> views = new ArrayList<>();
     private boolean shown;
+    /** 한 번에 새로 띄우는 창 수. 창 하나 띄우는 데 수 ms가 걸려서, 수백 개를 한꺼번에 띄우면 화면이 1초 넘게 멈춘다. */
+    static final int ADD_PER_PASS = 30;
+    private boolean continuePosted;
 
     TouchTargets(Context context, WindowManager wm, MarkerView markers) {
         this.context = context;
@@ -45,10 +48,17 @@ final class TouchTargets {
         long t0 = System.nanoTime();
         List<float[]> points = markers.touchPoints();
         int all = points.size();
-        if (all > MAX) points = nearest(points, markers.anchorPoint(), MAX);
+        // 기준점에 가까운 순으로 둔다 (나눠서 띄울 때 가까운 마커부터 눌리게, MAX를 넘으면 가까운 MAX개만)
+        points = nearest(points, markers.anchorPoint(), Math.min(all, MAX));
         shown = true;
         int size = Math.round(markers.touchRadius() * 2);
+        int added = 0;
         for (int i = 0; i < points.size(); i++) {
+            if (added >= ADD_PER_PASS && i >= views.size()) {
+                // 나머지는 다음 화면 갱신 때 이어서 띄운다 (가까운 순이라 기준점 주변이 먼저 눌린다)
+                postContinue();
+                break;
+            }
             float[] pt = points.get(i);
             View v = i < views.size() ? views.get(i) : create();
             WindowManager.LayoutParams p = (WindowManager.LayoutParams) v.getLayoutParams();
@@ -66,6 +76,7 @@ final class TouchTargets {
                 p.y = y;
                 p.width = p.height = size;
                 wm.addView(v, p);
+                added++;
             }
         }
         // 남는 창은 치운다
@@ -84,6 +95,15 @@ final class TouchTargets {
                 Math.hypot(a[0] - anchor[0], a[1] - anchor[1]),
                 Math.hypot(b[0] - anchor[0], b[1] - anchor[1])));
         return new ArrayList<>(sorted.subList(0, Math.min(max, sorted.size())));
+    }
+
+    private void postContinue() {
+        if (continuePosted) return;
+        continuePosted = true;
+        markers.post(() -> {
+            continuePosted = false;
+            if (shown) update();
+        });
     }
 
     void hide() {

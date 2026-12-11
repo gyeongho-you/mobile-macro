@@ -15,8 +15,22 @@ public final class RecordedStroke {
      */
     public long releasedAt;
 
+    /**
+     * 전달 모드에서 이 터치를 앱에 다시 보낸 시각. 앱(게임)은 손가락을 내린 때가 아니라 이때 터치를 받는다.
+     */
+    public long sentAt;
+
     public long delayReference() {
         return releasedAt > 0 ? releasedAt : upTime;
+    }
+
+    /**
+     * 앞 단계에서 이 단계까지의 지연을 잴 때 이 터치가 "시작된" 시각.
+     * 전달 모드면 앱이 실제로 받은 시각(sentAt), 아니면 손가락을 내린 시각.
+     * 실행할 때도 지연이 끝나면 바로 보내므로, 녹화 때 앱이 겪은 간격과 같아진다.
+     */
+    public long startReference() {
+        return sentAt > 0 ? sentAt : downTime;
     }
 
     public float startX() {

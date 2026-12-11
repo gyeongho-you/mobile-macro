@@ -307,14 +307,25 @@ public class MacroRunner {
         send();
     }
 
+    /** 이보다 늦으면 실행 로그에 남긴다 (게임과 박자가 어긋나는 원인 찾기용) */
+    static final long LATE_LOG_MS = 250;
+    private long sentAtMs;
+
     private void send() {
         final int gen = generation;
         inFlight = true;
+        sentAtMs = scheduler.now();
         GestureSink.Result result = new GestureSink.Result() {
             @Override
             public void onCompleted() {
                 if (gen != generation) return;
                 inFlight = false;
+                long took = scheduler.now() - sentAtMs;
+                long expected = currentBatch != null ? currentBatch.totalDurationMs() : current.durationMs;
+                if (took > expected + LATE_LOG_MS) {
+                    listener.log("늦게 끝남: 단계 " + (index + 1) + " 터치 " + expected + "ms인데 보낸 뒤 "
+                            + took + "ms 걸림 (시스템이 터치를 늦게 처리함)");
+                }
                 onGestureCompleted();
             }
 
@@ -421,6 +432,9 @@ public class MacroRunner {
             if (gen != generation || state != State.RUNNING || pendingAction != action) return;
             pendingAction = null;
             long left = dueAt - scheduler.now();
+            if (-left > LATE_LOG_MS) {
+                listener.log("예약보다 " + (-left) + "ms 늦게 실행 (앱이 바빴거나 기기가 잠시 멈춤)");
+            }
             if (left > 0) {
                 schedule(action, left); // 시간 제한 확인 때문에 일찍 깼음
             } else if (timeUp()) {

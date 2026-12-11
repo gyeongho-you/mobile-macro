@@ -48,9 +48,13 @@ public final class OverlayPrefs {
     /** 마커 진하기 (%). 잡고 있는 동안은 100%. */
     public int markerOpacity = 80;
     public static final int MIN_MARKER_OPACITY = 20;
-    /** 툴바를 투명하게 했을 때의 진하기 (%). 0이면 안 보임. 투명할 때는 눌리지 않는다. */
-    public int ghostOpacity = 25;
-    public static final int MAX_GHOST_OPACITY = 60;
+    /** 툴바 투명도 (%). 평소에도 적용되고 눌린다. */
+    public int toolbarClear = 0;
+    /** 단계 목록 투명도 (%). 뒤의 마커가 비쳐 보이게. */
+    public int listClear = 30;
+    public static final int MAX_CLEAR = 80;
+    /** "툴바 투명하게"(눌리지 않음)일 때 진하기 상한 */
+    static final float GHOST_ALPHA = 0.25f;
     /** 툴바에 보일 버튼 (순서대로). ▶ 실행과 ⋯ 메뉴는 항상 맨 뒤에 붙는다. */
     public List<ToolbarItem> toolbar = ToolbarItem.defaults();
 
@@ -58,8 +62,17 @@ public final class OverlayPrefs {
         return markerOpacity / 100f;
     }
 
+    public float toolbarAlpha() {
+        return 1f - toolbarClear / 100f;
+    }
+
+    public float listAlpha() {
+        return 1f - listClear / 100f;
+    }
+
+    /** 툴바 투명하게: 평소보다 더 흐리게 (평소가 이미 더 흐리면 그대로) */
     public float ghostAlpha() {
-        return ghostOpacity / 100f;
+        return Math.min(toolbarAlpha(), GHOST_ALPHA);
     }
 
     public static OverlayPrefs load(Context context) {
@@ -71,7 +84,8 @@ public final class OverlayPrefs {
         o.recordPassThrough = p.getBoolean("recordPassThrough", o.recordPassThrough);
         o.recordTapSlopDp = Math.max(2, Math.min(64, p.getInt("recordTapSlopDp", o.recordTapSlopDp)));
         o.markerOpacity = clampMarker(p.getInt("markerOpacity", o.markerOpacity));
-        o.ghostOpacity = clampGhost(p.getInt("ghostOpacity", o.ghostOpacity));
+        o.toolbarClear = clampClear(p.getInt("toolbarClear", o.toolbarClear));
+        o.listClear = clampClear(p.getInt("listClear", o.listClear));
         try {
             o.runDisplay = RunDisplay.valueOf(p.getString("runDisplay", o.runDisplay.name()));
         } catch (IllegalArgumentException ignored) {
@@ -84,6 +98,12 @@ public final class OverlayPrefs {
         }
         String bar = p.getString("toolbar", null);
         if (bar != null) o.toolbar = ToolbarItem.parse(bar);
+        // 0.3.5: 물방울(툴바 투명하게)을 기본 툴바에서 뺐다. 이전에 저장된 툴바에서도 한 번만 뺀다
+        // (⋯ 메뉴에는 남고, 툴바 꾸미기에서 다시 넣을 수 있음)
+        if (p.getInt("toolbarVersion", 1) < 2) {
+            o.toolbar.remove(ToolbarItem.GHOST);
+            p.edit().putInt("toolbarVersion", 2).putString("toolbar", ToolbarItem.join(o.toolbar)).apply();
+        }
         return o;
     }
 
@@ -97,7 +117,8 @@ public final class OverlayPrefs {
                 .putInt("recordTapSlopDp", recordTapSlopDp)
                 .putString("touchMode", touchMode.name())
                 .putInt("markerOpacity", markerOpacity)
-                .putInt("ghostOpacity", ghostOpacity)
+                .putInt("toolbarClear", toolbarClear)
+                .putInt("listClear", listClear)
                 .putString("toolbar", ToolbarItem.join(toolbar))
                 .apply();
     }
@@ -106,8 +127,8 @@ public final class OverlayPrefs {
         return Math.max(MIN_MARKER_OPACITY, Math.min(100, v));
     }
 
-    static int clampGhost(int v) {
-        return Math.max(0, Math.min(MAX_GHOST_OPACITY, v));
+    static int clampClear(int v) {
+        return Math.max(0, Math.min(MAX_CLEAR, v));
     }
 
     /** 툴바에 넣을 수 있는 버튼. 이름(문자열)으로 저장한다. */
@@ -125,7 +146,6 @@ public final class OverlayPrefs {
             l.add(UNDO);
             l.add(DELETE);
             l.add(TOUCH_MODE);
-            l.add(GHOST);
             return l;
         }
 
