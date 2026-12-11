@@ -291,4 +291,19 @@
     <string name="step_type">종류</string>
     <string name="defaults_button">기본 설정</string>
     <string name="control_bar_covers">막대 밑에 매크로가 누르는 점이 있어서 옮겼어요.</string>
+    <!-- 실행 중 키 -->
+    <string name="keys_title">실행 중 키</string>
+    <string name="keys_desc">매크로가 도는 동안 누르면 동작할 키예요. 실행 중이 아닐 때는 키가 평소대로 동작해요.</string>
+    <string name="keys_add">키 추가</string>
+    <string name="keys_press">등록할 키를 누르세요. 볼륨 키, 블루투스 리모컨·셀카봉, 이어폰 버튼, 외장 키보드 키를 쓸 수 있어요.</string>
+    <string name="keys_added">%1$s 키를 추가했어요 (정지).</string>
+    <string name="keys_reserved">이 키는 쓸 수 없어요.</string>
+    <string name="keys_note">전원·홈·최근 앱·뒤로 가기와 제스처 내비게이션은 쓸 수 없어요. 키를 바꿔도 화면의 정지 버튼은 그대로 있어요.</string>
+    <string name="key_action_stop">정지</string>
+    <string name="key_action_pause">일시정지·이어하기</string>
+    <string name="key_action_none">쓰지 않음</string>
+    <string name="key_remove">목록에서 빼기</string>
+    <string name="key_volume_up">볼륨 위</string>
+    <string name="key_volume_down">볼륨 아래</string>
+    <string name="key_media_button">재생·일시정지 버튼</string>
 </resources>

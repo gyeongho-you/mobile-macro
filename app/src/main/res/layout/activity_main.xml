@@ -440,6 +440,15 @@
                             android:maxLines="1"
                             android:text="@string/defaults_button"
                             app:icon="@drawable/ic_tune" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnKeys"
+                            style="@style/Widget.Material3.Button.TextButton.Icon"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="@string/keys_title"
+                            app:icon="@drawable/ic_stop" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

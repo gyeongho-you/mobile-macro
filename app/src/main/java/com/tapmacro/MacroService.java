@@ -127,17 +127,30 @@ public class MacroService extends AccessibilityService implements GestureSink {
         // 사용하지 않음
     }
 
-    /** 실행 중에만 볼륨 키를 가로채 정지한다. 그 외에는 볼륨이 평소대로 동작한다. */
+    /**
+     * 실행 중에만 키 설정(KeyBindings)에 등록한 키를 가로챈다 (기본: 볼륨 위·아래 = 정지).
+     * 그 외에는 키가 평소대로 동작한다.
+     */
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
-        int code = event.getKeyCode();
-        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return false;
         if (runner == null || !runner.isActive()) return false;
-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-            log("볼륨 키로 정지");
-            runner.stop();
+        int code = event.getKeyCode();
+        KeyBindings.Action action = KeyBindings.load(this).actionFor(code);
+        if (action == KeyBindings.Action.NONE) return false;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            String name = KeyBindings.label(this, code);
+            if (action == KeyBindings.Action.STOP) {
+                log(name + " 키로 정지");
+                runner.stop();
+            } else if (runner.getState() == MacroRunner.State.PAUSED) {
+                log(name + " 키로 이어하기");
+                runner.resume();
+            } else {
+                log(name + " 키로 일시정지");
+                runner.pause();
+            }
         }
-        return true; // 눌림·뗌 모두 소비해서 볼륨이 바뀌지 않게
+        return true; // 눌림·뗌 모두 소비해서 원래 동작(볼륨 등)이 일어나지 않게
     }
 
     @Override
