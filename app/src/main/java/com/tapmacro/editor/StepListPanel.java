@@ -68,8 +68,8 @@ final class StepListPanel {
     private final WindowManager.LayoutParams params;
     private final RecyclerView recycler;
     private final TextView title, empty, selectedCount;
-    private final View actions;
-    private final MaterialButton selectMode;
+    private final View actions, selectBar;
+    private final MaterialButton selectMode, selectAll, selectRange;
     private final Adapter adapter = new Adapter();
     private final ItemTouchHelper touchHelper;
 
@@ -89,6 +89,9 @@ final class StepListPanel {
         empty = content.findViewById(R.id.listEmpty);
         selectedCount = content.findViewById(R.id.listSelectedCount);
         actions = content.findViewById(R.id.listActions);
+        selectBar = content.findViewById(R.id.listSelectBar);
+        selectAll = content.findViewById(R.id.btnSelectAll);
+        selectRange = content.findViewById(R.id.btnSelectRange);
         selectMode = content.findViewById(R.id.btnSelectMode);
         recycler = content.findViewById(R.id.listRecycler);
         recycler.setLayoutManager(new LinearLayoutManager(themed));
@@ -132,6 +135,20 @@ final class StepListPanel {
 
         content.findViewById(R.id.btnListClose).setOnClickListener(v -> hide());
         selectMode.setOnClickListener(v -> setSelecting(!selecting));
+        selectAll.setOnClickListener(v -> {
+            int n = host.steps().size();
+            if (checked.size() == n) checked.clear();
+            else for (int i = 0; i < n; i++) checked.add(i);
+            refresh();
+        });
+        selectRange.setOnClickListener(v -> {
+            if (checked.size() < 2) {
+                android.widget.Toast.makeText(context, R.string.select_range_hint, android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            for (int i = checked.first(); i <= checked.last(); i++) checked.add(i);
+            refresh();
+        });
         content.findViewById(R.id.btnBulkEdit).setOnClickListener(v -> {
             if (!checked.isEmpty()) host.openBulk(new ArrayList<>(checked));
         });
@@ -187,11 +204,18 @@ final class StepListPanel {
         empty.setVisibility(n == 0 ? View.VISIBLE : View.GONE);
         recycler.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
         actions.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        selectBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
         selectMode.setText(selecting ? R.string.done : R.string.select);
-        selectedCount.setText(context.getString(R.string.selected_count, checked.size()));
+        updateCount();
         adapter.notifyDataSetChanged();
         int sel = host.selected();
         if (sel >= 0 && sel < n) recycler.scrollToPosition(sel);
+    }
+
+    private void updateCount() {
+        selectedCount.setText(context.getString(R.string.selected_count, checked.size()));
+        int n = host.steps().size();
+        selectAll.setText(n > 0 && checked.size() == n ? R.string.select_none : R.string.select_all);
     }
 
     private void setSelecting(boolean on) {
@@ -246,7 +270,7 @@ final class StepListPanel {
                 if (pos == RecyclerView.NO_POSITION) return;
                 if (selecting) {
                     if (!checked.remove(pos)) checked.add(pos);
-                    selectedCount.setText(context.getString(R.string.selected_count, checked.size()));
+                    updateCount();
                     adapter.notifyItemChanged(pos);
                 } else {
                     int before = host.selected();

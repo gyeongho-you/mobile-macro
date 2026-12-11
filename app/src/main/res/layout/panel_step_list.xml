@@ -41,6 +41,41 @@
             app:icon="@drawable/ic_close" />
     </LinearLayout>
 
+    <!-- 선택 모드일 때만: 몇 개 골랐는지 + 일괄 선택 -->
+    <LinearLayout
+        android:id="@+id/listSelectBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/space_16"
+        android:paddingEnd="@dimen/space_8">
+
+        <TextView
+            android:id="@+id/listSelectedCount"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:textAppearance="?attr/textAppearanceLabelLarge" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSelectAll"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="@string/select_all" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSelectRange"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="@string/select_range" />
+    </LinearLayout>
+
     <TextView
         android:id="@+id/listEmpty"
         android:layout_width="match_parent"
@@ -70,13 +105,10 @@
         android:orientation="horizontal"
         android:padding="@dimen/space_8">
 
-        <TextView
-            android:id="@+id/listSelectedCount"
+        <View
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/space_8"
-            android:layout_weight="1"
-            android:textAppearance="?attr/textAppearanceLabelLarge" />
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnBulkEdit"

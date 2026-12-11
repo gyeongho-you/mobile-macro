@@ -88,7 +88,13 @@
     <!-- 단계 목록 -->
     <string name="list_title">단계 %1$d개</string>
     <string name="list_empty">툴바의 + 버튼으로 단계를 추가하세요.</string>
-    <string name="select">선택</string>
+    <string name="select">선택 모드</string>
+    <string name="select_all">전체 선택</string>
+    <string name="select_none">전체 해제</string>
+    <string name="select_range">사이 채우기</string>
+    <string name="select_range_hint">처음과 끝 단계를 체크한 뒤 누르면 그 사이가 모두 선택돼요.</string>
+    <string name="step_prev">이전 단계</string>
+    <string name="step_next">다음 단계</string>
     <string name="selected_count">%1$d개 선택</string>
     <string name="bulk_edit">일괄 수정</string>
     <string name="reorder">끌어서 순서 바꾸기</string>

@@ -82,6 +82,11 @@ public class MarkerView extends View {
     private final Paint contrast = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint waitRing = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint cross = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** 실행 중 색 대기 지점을 투명하게 뚫는 붓 (화면 캡처에 마커 색이 섞이지 않게) */
+    private final Paint hole = new Paint(Paint.ANTI_ALIAS_FLAG);
+    {
+        hole.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
+    }
     private final Paint crossShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint tag = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint tagText = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -327,7 +332,9 @@ public class MarkerView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         getLocationOnScreen(offset);
-        canvas.save();
+        // 실행 중 색 대기는 마커까지 함께 찍힌 화면에서 색을 읽는다. 확인 지점에 구멍을 뚫으려면 따로 그린 뒤 합친다.
+        boolean punch = running && hasWaitStep();
+        int layer = punch ? canvas.saveLayer(null, null) : canvas.save();
         canvas.translate(-offset[0], -offset[1]); // 이후 좌표는 모두 화면 좌표
 
         if (prefs.orderLines && !running) drawOrderLines(canvas);
@@ -359,7 +366,22 @@ public class MarkerView extends View {
                     base, (done(first) && !isRun) || (!isPinned && locked(first)));
             if (g.members.size() > 1) drawBadge(canvas, g.x, g.y, "+" + (g.members.size() - 1));
         }
-        canvas.restore();
+        if (punch) {
+            // 색을 확인하는 점 둘레만 비워 둔다 (보이든 안 보이든 모든 색 대기 단계)
+            float hr = dp(HOLE_DP);
+            for (Step s : steps) {
+                if (s.type == StepType.WAIT_COLOR) canvas.drawCircle(s.x1, s.y1, hr, hole);
+            }
+        }
+        canvas.restoreToCount(layer);
+    }
+
+    /** 색 확인 지점 둘레에 비워 두는 반지름 */
+    static final float HOLE_DP = 6f;
+
+    private boolean hasWaitStep() {
+        for (Step s : steps) if (s.type == StepType.WAIT_COLOR) return true;
+        return false;
     }
 
     private void drawOrderLines(Canvas canvas) {

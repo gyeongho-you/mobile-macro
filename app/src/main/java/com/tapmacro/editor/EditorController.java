@@ -84,6 +84,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     /** 고정 선택 툴 */
     private final OverlayBar pinTools;
     private final TextView pinLabel;
+    private final ImageView pinPrev, pinNext;
     private final StepDetailPanel detail;
     private final StepListPanel list;
     private final DisplayPanel display;
@@ -126,8 +127,10 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
         pinTools = new OverlayBar(themed, wm, 0, 0);
         pinTools.setButtonSizeDp(36);
+        pinPrev = addStepArrow(pinTools, false, v -> { if (pinned > 0) pin(pinned - 1); });
         pinLabel = pinTools.addText();
         pinLabel.setVisibility(View.VISIBLE);
+        pinNext = addStepArrow(pinTools, true, v -> { if (pinned >= 0) pin(pinned + 1); });
         pinTools.addButton(R.drawable.ic_settings, themed.getString(R.string.pin_settings), v -> {
             if (pinned >= 0) openDetail(pinned);
         });
@@ -342,8 +345,12 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         toolbar.addButton(R.drawable.ic_more, themed.getString(R.string.more), this::showMoreMenu);
         // 편집 닫기는 꾸미기와 상관없이 항상 맨 끝
         toolbar.addButton(R.drawable.ic_close, themed.getString(R.string.bar_close), v -> close());
-        // 일반 선택 표시: "3번 ✕" (누르면 선택 해제)
+        // 일반 선택 표시: "< 3번 ✕ >" (가운데를 누르면 선택 해제, 화살표로 이전·다음 단계)
         if (selected >= 0 && pinned < 0) {
+            // ‹ 3번 ✕ › 는 버튼 약 4개 폭. 줄에 자리가 없으면 다음 줄로
+            if (inRow + 3 + 4 > perRow) toolbar.newRow();
+            ImageView prev = addStepArrow(toolbar, false, v -> stepSelection(-1));
+            prev.setAlpha(selected > 0 ? 1f : 0.35f);
             TextView chip = toolbar.addText();
             chip.setVisibility(View.VISIBLE);
             chip.setText(themed.getString(R.string.selected_chip, selected + 1));
@@ -352,7 +359,25 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             chip.setBackgroundResource(R.drawable.bg_overlay_active);
             chip.setContentDescription(themed.getString(R.string.selection_clear));
             chip.setOnClickListener(v -> select(-1));
+            ImageView next = addStepArrow(toolbar, true, v -> stepSelection(1));
+            next.setAlpha(selected < macro.steps.size() - 1 ? 1f : 0.35f);
         }
+    }
+
+    /** 이전·다음 단계 버튼 (오른쪽 화살표 아이콘을 돌려 쓴다) */
+    private ImageView addStepArrow(OverlayBar bar, boolean next, View.OnClickListener onClick) {
+        ImageView b = bar.addButton(R.drawable.ic_chevron,
+                themed.getString(next ? R.string.step_next : R.string.step_prev), onClick);
+        if (!next) b.setRotation(180);
+        return b;
+    }
+
+    /** 선택한 단계를 앞뒤로 옮긴다 (끝에서는 그대로) */
+    private void stepSelection(int delta) {
+        int to = selected + delta;
+        if (selected < 0 || to < 0 || to >= macro.steps.size()) return;
+        select(to);
+        if (list.isShown()) list.refresh();
     }
 
     private void addToolbarButton(ToolbarItem t) {
@@ -633,6 +658,8 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         }
         Step s = macro.steps.get(pinned);
         pinLabel.setText(themed.getString(R.string.pin_label, pinned + 1));
+        pinPrev.setAlpha(pinned > 0 ? 1f : 0.35f);
+        pinNext.setAlpha(pinned < macro.steps.size() - 1 ? 1f : 0.35f);
         pinTools.view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
         int w = pinTools.view.getMeasuredWidth(), h = pinTools.view.getMeasuredHeight();
         ScreenInfo screen = ScreenInfo.of(themed);
