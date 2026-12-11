@@ -286,7 +286,7 @@
     <string name="clear_all_title">전체 삭제</string>
     <string name="clear_all_msg">단계 %1$d개를 모두 지울까요? 되돌리기로 살릴 수 있어요.</string>
     <string name="customize_title">툴바 꾸미기</string>
-    <string name="customize_desc">켜고 끄고, 손잡이를 끌어 순서를 바꿔요. ▶ 실행과 ⋯ 메뉴는 항상 있고, 뺀 기능도 ⋯ 메뉴에 남아요.</string>
+    <string name="customize_desc">켜고 끄고, 손잡이를 끌어 순서를 바꿔요. ▶ 실행, ⋯ 메뉴, ✕ 닫기는 항상 있고, 뺀 기능도 ⋯ 메뉴에 남아요.</string>
     <string name="customize_reset">기본으로</string>
     <string name="step_type">종류</string>
     <string name="defaults_button">기본 설정</string>

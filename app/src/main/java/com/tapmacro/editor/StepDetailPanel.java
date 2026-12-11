@@ -143,32 +143,21 @@ final class StepDetailPanel {
     private void showMenu(View anchor) {
         if (targets == null || targets.size() != 1) return;
         int index = targets.get(0);
-        android.widget.PopupMenu menu = new android.widget.PopupMenu(context, anchor, Gravity.END);
-        menu.getMenu().add(0, 1, 0, R.string.test_step);
-        menu.getMenu().add(0, 2, 0, R.string.duplicate);
-        menu.getMenu().add(0, 3, 0, R.string.reset_defaults);
-        menu.getMenu().add(0, 4, 0, R.string.delete);
-        menu.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
-                case 1:
-                    if (save()) host.testStep(index);
-                    break;
-                case 2:
-                    hide();
-                    host.duplicateStep(index);
-                    break;
-                case 3:
-                    resetDefaults.run(); // 저장을 눌러야 적용
-                    break;
-                case 4:
-                    List<Integer> t = targets;
-                    hide();
-                    host.deleteSteps(t);
-                    break;
-            }
-            return true;
+        OverlayMenu menu = new OverlayMenu(context, wm);
+        menu.add(context.getString(R.string.test_step), () -> {
+            if (save()) host.testStep(index);
         });
-        menu.show();
+        menu.add(context.getString(R.string.duplicate), () -> {
+            hide();
+            host.duplicateStep(index);
+        });
+        menu.add(context.getString(R.string.reset_defaults), resetDefaults); // 저장을 눌러야 적용
+        menu.add(context.getString(R.string.delete), () -> {
+            List<Integer> t = targets;
+            hide();
+            host.deleteSteps(t);
+        });
+        menu.show(anchor);
     }
 
     void showSingle(int index) {

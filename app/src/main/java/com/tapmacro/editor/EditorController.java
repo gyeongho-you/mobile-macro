@@ -4,11 +4,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
-import android.view.Menu;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.ImageView;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -184,6 +182,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             eyedropperSession.dismiss();
             eyedropperSession = null;
         }
+        if (moreMenu != null) moreMenu.dismiss();
         detail.hide();
         list.hide();
         display.hide();
@@ -278,6 +277,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         if (nowRunning == running) return;
         running = nowRunning;
         if (running) {
+            if (moreMenu != null) moreMenu.dismiss();
             detail.hide();
             list.hide();
             display.hide();
@@ -321,6 +321,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         int perRow = Math.max(4, (screen.width - Overlays.dp(themed, 40)) / btn);
         int inRow = 0;
         List<ToolbarItem> items = new ArrayList<>(prefs.toolbar);
+        items.remove(ToolbarItem.CLOSE); // 항상 맨 끝에 따로 둠
         for (ToolbarItem t : items) {
             if (inRow >= perRow) {
                 toolbar.newRow();
@@ -329,13 +330,15 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             addToolbarButton(t);
             inRow++;
         }
-        if (inRow + 2 > perRow) {
+        if (inRow + 3 > perRow) {
             toolbar.newRow();
             inRow = 0;
         }
         ImageView run = toolbar.addButton(R.drawable.ic_play, themed.getString(R.string.bar_run), v -> runAll());
         run.setBackgroundResource(R.drawable.bg_overlay_active);
         toolbar.addButton(R.drawable.ic_more, themed.getString(R.string.more), this::showMoreMenu);
+        // 편집 닫기는 꾸미기와 상관없이 항상 맨 끝
+        toolbar.addButton(R.drawable.ic_close, themed.getString(R.string.bar_close), v -> close());
         // 일반 선택 표시: "3번 ✕" (누르면 선택 해제)
         if (selected >= 0 && pinned < 0) {
             TextView chip = toolbar.addText();
@@ -416,49 +419,43 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     }
 
     /** ⋯ 메뉴: 툴바에서 뺀 것까지 모든 기능 */
+    /** ⋯ 메뉴: 툴바에서 뺀 것까지 모든 기능 (오버레이에서는 PopupMenu가 화면 밖으로 밀려서 직접 그린 창) */
     private void showMoreMenu(View anchor) {
-        PopupMenu menu = new PopupMenu(themed, anchor, Gravity.END);
-        Menu m = menu.getMenu();
-        m.add(0, 1, 0, R.string.bar_list);
-        Menu touch = m.addSubMenu(0, 2, 0, themed.getString(R.string.bar_touch_mode) + ": "
-                + themed.getString(touchModeName(prefs.touchMode)));
-        touch.add(1, 21, 0, R.string.touch_both).setChecked(prefs.touchMode == TouchMode.BOTH);
-        touch.add(1, 22, 0, R.string.touch_markers).setChecked(prefs.touchMode == TouchMode.MARKERS);
-        touch.add(1, 23, 0, R.string.touch_screen).setChecked(prefs.touchMode == TouchMode.SCREEN);
-        touch.setGroupCheckable(1, true, true);
-        m.add(0, 3, 0, R.string.bar_hide_markers).setCheckable(true).setChecked(hideMarkers);
-        m.add(0, 4, 0, R.string.bar_ghost);
-        m.add(0, 5, 0, R.string.bar_undo).setEnabled(history.canUndo());
-        m.add(0, 6, 0, R.string.bar_redo).setEnabled(history.canRedo());
-        if (selected >= 0) m.add(0, 7, 0, themed.getString(R.string.run_from_n, selected + 1));
-        m.add(0, 8, 0, R.string.bar_display);
-        m.add(0, 9, 0, R.string.bar_save);
-        m.add(0, 10, 0, R.string.bar_defaults);
-        m.add(0, 11, 0, R.string.customize_title);
-        m.add(0, 12, 0, R.string.bar_clear_all);
-        m.add(0, 13, 0, R.string.bar_close);
-        menu.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
-                case 1: toggleList(); break;
-                case 21: setTouchMode(TouchMode.BOTH); break;
-                case 22: setTouchMode(TouchMode.MARKERS); break;
-                case 23: setTouchMode(TouchMode.SCREEN); break;
-                case 3: setHideMarkers(!hideMarkers); break;
-                case 4: setGhost(true); break;
-                case 5: undo(); break;
-                case 6: redo(); break;
-                case 7: runFrom(selected); break;
-                case 8: toggleDisplay(); break;
-                case 9: saveToLibrary(); break;
-                case 10: openDefaults(); break;
-                case 11: list.hide(); display.hide(); customize.show(); break;
-                case 12: confirmClearAll(); break;
-                case 13: close(); break;
-                default: return false;
-            }
-            return true;
+        if (moreMenu != null && moreMenu.isShown()) {
+            moreMenu.dismiss();
+            return;
+        }
+        OverlayMenu m = new OverlayMenu(themed, wm);
+        m.add(themed.getString(R.string.bar_list), this::toggleList);
+        if (selected >= 0) m.add(themed.getString(R.string.run_from_n, selected + 1), () -> runFrom(selected));
+        m.add(themed.getString(R.string.bar_undo), false, history.canUndo(), this::undo);
+        m.add(themed.getString(R.string.bar_redo), false, history.canRedo(), this::redo);
+        m.divider();
+        m.add(themed.getString(R.string.touch_both), prefs.touchMode == TouchMode.BOTH, true, () -> setTouchMode(TouchMode.BOTH));
+        m.add(themed.getString(R.string.touch_markers), prefs.touchMode == TouchMode.MARKERS, true, () -> setTouchMode(TouchMode.MARKERS));
+        m.add(themed.getString(R.string.touch_screen), prefs.touchMode == TouchMode.SCREEN, true, () -> setTouchMode(TouchMode.SCREEN));
+        m.add(themed.getString(R.string.bar_hide_markers), hideMarkers, true, () -> setHideMarkers(!hideMarkers));
+        m.add(themed.getString(R.string.bar_ghost), this::toggleGhostFromMenu);
+        m.divider();
+        m.add(themed.getString(R.string.bar_display), this::toggleDisplay);
+        m.add(themed.getString(R.string.customize_title), () -> {
+            list.hide();
+            display.hide();
+            customize.show();
         });
-        menu.show();
+        m.add(themed.getString(R.string.bar_defaults), this::openDefaults);
+        m.add(themed.getString(R.string.bar_save), this::saveToLibrary);
+        m.divider();
+        m.add(themed.getString(R.string.bar_clear_all), this::confirmClearAll);
+        m.add(themed.getString(R.string.bar_close), this::close);
+        moreMenu = m;
+        m.show(anchor);
+    }
+
+    private OverlayMenu moreMenu;
+
+    private void toggleGhostFromMenu() {
+        setGhost(true);
     }
 
     /** 단계를 n개 더 넣을 수 있는지. 안 되면 알리고 false. */

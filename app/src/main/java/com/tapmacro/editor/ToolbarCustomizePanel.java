@@ -32,7 +32,7 @@ import java.util.Set;
 
 /**
  * 툴바 꾸미기: 버튼을 켜고 끄고, 손잡이를 끌어 순서를 바꾼다.
- * ▶ 실행과 ⋯ 메뉴는 항상 툴바 맨 뒤에 있어서 목록에 없다. 툴바에서 뺀 기능도 ⋯ 메뉴에는 남는다.
+ * ▶ 실행, ⋯ 메뉴, ✕ 닫기는 항상 툴바 맨 뒤에 있어서 목록에 없다. 툴바에서 뺀 기능도 ⋯ 메뉴에는 남는다.
  */
 final class ToolbarCustomizePanel {
 
@@ -167,9 +167,14 @@ final class ToolbarCustomizePanel {
     private void fill(List<ToolbarItem> on) {
         order.clear();
         enabled.clear();
-        order.addAll(on);
-        enabled.addAll(on);
-        for (ToolbarItem t : ToolbarItem.values()) if (!enabled.contains(t)) order.add(t);
+        for (ToolbarItem t : on) {
+            if (t == ToolbarItem.CLOSE) continue; // 닫기는 항상 툴바 끝에 있음
+            order.add(t);
+            enabled.add(t);
+        }
+        for (ToolbarItem t : ToolbarItem.values()) {
+            if (t != ToolbarItem.CLOSE && !enabled.contains(t)) order.add(t);
+        }
         adapter.notifyDataSetChanged();
     }
 
