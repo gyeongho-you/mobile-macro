@@ -28,6 +28,7 @@ public final class RecordConverter {
                                      StepSettings tapDefaults, StepSettings swipeDefaults) {
         List<Step> steps = new ArrayList<>();
         long prevUp = recordStart;
+        long prevFingerUp = recordStart;
         for (RecordedStroke s : strokes) {
             if (s.points.isEmpty()) continue;
             boolean swipe = s.maxDistanceFromStart() > tapSlopPx;
@@ -36,11 +37,13 @@ public final class RecordConverter {
                     : Step.tap(s.startX(), s.startY(), tapDefaults);
             StepSettings st = step.settings;
             st.repeatCount = 1;
-            st.delayMs = Math.max(0, s.startReference() - prevUp);
+            // 줄을 서서 기다린 터치는 손가락 박자로 (실행할 때는 줄이 없으니 손으로 누른 박자 그대로 재현된다)
+            st.delayMs = Math.max(0, s.queued ? s.downTime - prevFingerUp : s.startReference() - prevUp);
             st.durationMs = s.durationMs();
             st.normalize();
             steps.add(step);
             prevUp = s.delayReference();
+            prevFingerUp = s.upTime;
         }
         return steps;
     }

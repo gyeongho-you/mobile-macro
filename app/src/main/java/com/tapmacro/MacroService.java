@@ -187,7 +187,8 @@ public class MacroService extends AccessibilityService implements GestureSink {
             }
 
             @Override
-            public void replay(java.util.List<float[]> points, long durationMs, Runnable done) {
+            public void replay(java.util.List<float[]> points, long durationMs,
+                               java.util.function.Consumer<Boolean> done) {
                 Path path = new Path();
                 path.moveTo(points.get(0)[0], points.get(0)[1]);
                 for (int i = 1; i < points.size(); i++) path.lineTo(points.get(i)[0], points.get(i)[1]);
@@ -198,15 +199,15 @@ public class MacroService extends AccessibilityService implements GestureSink {
                 boolean sent = dispatchGesture(g, new GestureResultCallback() {
                     @Override
                     public void onCompleted(GestureDescription d) {
-                        done.run();
+                        done.accept(true);
                     }
 
                     @Override
                     public void onCancelled(GestureDescription d) {
-                        done.run();
+                        done.accept(false);
                     }
                 }, null);
-                if (!sent) done.run();
+                if (!sent) done.accept(false);
             }
         });
         editor.setOnClosed(() -> editor = null);

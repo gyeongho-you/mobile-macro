@@ -20,6 +20,12 @@ public final class RecordedStroke {
      */
     public long sentAt;
 
+    /**
+     * 전달 모드에서 앞 터치들이 아직 앱에 전달되는 중이라 줄을 서서 기다렸는지.
+     * 이때 앱이 받은 시각은 줄 때문에 밀린 것이라, 지연은 손가락 박자(앞 터치를 뗀 뒤 → 이 터치를 내림)로 잰다.
+     */
+    public boolean queued;
+
     public long delayReference() {
         return releasedAt > 0 ? releasedAt : upTime;
     }

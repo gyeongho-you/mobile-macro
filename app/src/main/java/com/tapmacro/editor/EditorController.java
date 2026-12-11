@@ -63,8 +63,8 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         /** 스포이드용 화면 한 장. 못 찍으면(Android 10 이하 등) null. */
         void captureScreen(java.util.function.Consumer<android.graphics.Bitmap> callback);
 
-        /** 녹화 전달 모드: 점들을 이은 경로로 제스처를 보낸다. 끝나면 done. */
-        void replay(List<float[]> points, long durationMs, Runnable done);
+        /** 녹화 전달 모드: 점들을 이은 경로로 제스처를 보낸다. 끝나면 done(끝까지 갔는지). */
+        void replay(List<float[]> points, long durationMs, java.util.function.Consumer<Boolean> done);
     }
 
     private final Context themed;
@@ -690,7 +690,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         markers.setVisibility(View.INVISIBLE);
         recording = new RecordSession(themed, wm, prefs.recordPassThrough, new RecordSession.Host() {
             @Override
-            public void replay(List<float[]> points, long durationMs, Runnable done) {
+            public void replay(List<float[]> points, long durationMs, java.util.function.Consumer<Boolean> done) {
                 runner.replay(points, durationMs, done);
             }
 

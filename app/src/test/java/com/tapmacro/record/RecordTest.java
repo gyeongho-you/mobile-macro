@@ -40,6 +40,28 @@ public class RecordTest {
     }
 
     @Test
+    public void queuedTouchesKeepTheFingerRhythm() {
+        // 50ms 간격 연타: 앞 터치가 전달되는 동안 뒤 터치는 줄을 섰다 (앱은 밀려서 받음)
+        RecordedStroke a = stroke(1_000, 1_050, 100, 100);
+        a.sentAt = 1_120;
+        a.releasedAt = 1_170;
+        RecordedStroke b = stroke(1_100, 1_150, 103, 101);
+        b.queued = true;
+        b.sentAt = 1_290;
+        b.releasedAt = 1_340;
+        RecordedStroke c = stroke(1_200, 1_260, 101, 99);
+        c.queued = true;
+        c.sentAt = 1_460;
+        c.releasedAt = 1_520;
+        List<Step> steps = RecordConverter.convert(Arrays.asList(a, b, c), 1_000, 10,
+                new StepSettings(), new StepSettings());
+        assertEquals(120, steps.get(0).settings.delayMs); // 첫 터치는 앱이 받은 때
+        assertEquals(50, steps.get(1).settings.delayMs);  // 1050에 떼고 1100에 내림
+        assertEquals(50, steps.get(2).settings.delayMs);  // 1150에 떼고 1200에 내림
+        assertEquals(60, steps.get(2).settings.durationMs);
+    }
+
+    @Test
     public void smallMovementIsTapLargeIsSwipe() {
         StepSettings tap = new StepSettings();
         tap.randomDistancePx = 7;
