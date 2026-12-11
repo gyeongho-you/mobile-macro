@@ -62,8 +62,13 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(new Intent(this, HelpActivity.class));
                 return true;
             }
+            if (item.getItemId() == R.id.menuTouchTest) {
+                startActivity(new Intent(this, TouchTestActivity.class));
+                return true;
+            }
             return false;
         });
+        ((android.widget.TextView) findViewById(R.id.versionText)).setText(getString(R.string.version_label, versionName()));
         setupSection = findViewById(R.id.setupSection);
         mainSection = findViewById(R.id.mainSection);
         setupBanner = findViewById(R.id.setupBanner);
@@ -537,6 +542,16 @@ public class MainActivity extends AppCompatActivity {
 
         private ColorStateList color(int res) {
             return ColorStateList.valueOf(ContextCompat.getColor(MainActivity.this, res));
+        }
+    }
+
+    /** 설치된 앱 버전 (예: 0.3.9) */
+    private String versionName() {
+        try {
+            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return v != null ? v : "?";
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "?";
         }
     }
 }

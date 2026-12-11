@@ -265,6 +265,16 @@
     <string name="perf_section">=== 성능 기록 ===</string>
     <string name="log_section">=== 실행 로그 ===</string>
     <string name="help_title">도움말</string>
+    <string name="version_label">v%1$s</string>
+    <string name="touch_test_title">터치 테스트</string>
+    <string name="touch_test_reset">초기화</string>
+    <string name="touch_test_exit">나가기</string>
+    <string name="touch_test_count">%1$d번</string>
+    <string name="touch_test_hint">아무 곳이나 눌러 보세요</string>
+    <string name="touch_test_hint2">매크로를 이 화면 위에서 실행해도 돼요</string>
+    <string name="touch_test_position">마지막 위치 (%1$d, %2$d)</string>
+    <string name="touch_test_ms">%1$dms</string>
+    <string name="touch_test_timing">간격 %1$s · 누른 시간 %2$s</string>
     <!-- 편집기 개편 -->
     <string name="bar_undo">되돌리기</string>
     <string name="bar_redo">다시 하기</string>
