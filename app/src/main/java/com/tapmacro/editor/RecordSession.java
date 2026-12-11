@@ -31,7 +31,10 @@ import java.util.List;
  *     누르는 시간과 겹쳐서, 손을 뗀 뒤 기다리는 시간이 줄어든다. 누르고 있는 손가락은 처음 닿은 창이
  *     끝까지 받으므로 창을 옮겨도 끊기지 않는다.
  *   - 앞 터치가 전달되는 중에 뗀 터치는 줄을 세워 차례로 보낸다 (그 터치의 지연은 손가락 박자로 저장).
- *   - 다시 보낸 터치가 취소되면(손가락이 그 사이 화면에 닿는 등) 한 번 더 보낸다.
+ *   - 실제 손가락이 화면에 닿으면 시스템이 보내던 터치를 취소한다. 그래서 손가락이 화면에 닿아 있는 동안은
+ *     보내지 않고, 취소되면 손가락이 떨어진 뒤 다시 보낸다.
+ *   - 구멍이 아직 반영되지 않아 보낸 터치가 녹화 창에 도로 들어오면(그 지점에 똑같이 찍힘) 기록하지 않고,
+ *     반영 대기 시간을 늘려 다시 보낸다.
  *   한계: 앱 반응이 손을 뗀 뒤로 늦어지고, 길게 누르기·천천히 끌기는 누르는 동안 화면이 따라오지 않는다.
  * 기록만 모드: 앱에 전달하지 않고 기록만 한다 (창 하나).
  *
@@ -39,12 +42,17 @@ import java.util.List;
  */
 final class RecordSession {
 
-    /** 창 변경(구멍 옮기기·마개 열기)이 시스템에 반영되기를 기다리는 시간 */
+    /** 창 변경(구멍 옮기기·마개 열기)이 시스템에 반영되기를 기다리는 시간 (처음 값) */
     private static final long REPLAY_DELAY_MS = 120;
+    /** 보낸 터치가 녹화 창에 도로 들어올 때마다 대기를 이만큼 늘린다 (기기마다 반영 속도가 다르다) */
+    private static final long REPLAY_DELAY_STEP_MS = 40;
+    private static final long REPLAY_DELAY_MAX_MS = 400;
     /** 구멍 한 변 (px). 다시 보내는 터치는 정확히 한 점에 찍히므로 몇 픽셀이면 된다. */
     private static final int HOLE_PX = 3;
-    /** 취소된 재전송을 다시 보내는 횟수 */
-    private static final int MAX_RETRY = 1;
+    /** 줄에 선 다음 터치가 열린 구멍에서 이만큼(dp) 안이면 구멍을 옮기지 않고 그 자리로 보낸다 (같은 버튼 연타) */
+    private static final int NEAR_DP = 8;
+    /** 한 터치를 보내 보는 최대 횟수 (취소·도로 들어옴 포함) */
+    private static final int MAX_ATTEMPTS = 8;
 
     interface Host {
         /** 점들을 이은 경로로 제스처를 보낸다. 끝나면 done(끝까지 갔으면 true, 취소·실패면 false). */
@@ -83,6 +91,15 @@ final class RecordSession {
     /** 마지막 창 변경이 반영됐다고 보는 시각 */
     private long holeReadyAt;
     private boolean inFlight;
+    private long replayDelayMs = REPLAY_DELAY_MS;
+    /** 보내는 중인 터치가 녹화 창에 도로 들어왔음 (앱에 안 닿음) */
+    private boolean echoed;
+    /** 도로 들어온 터치의 나머지 이벤트를 버릴 창 */
+    private View echoOwner;
+    /** 보내는 동안 실제 손가락이 닿았음 (그래서 취소됐다면 횟수 제한에 세지 않는다: 손을 멈추면 결국 보내진다) */
+    private boolean touchedWhileSending;
+    /** 끝내 앱에 못 보낸 터치 수 */
+    private int failed;
     private final Runnable pump = this::pump;
 
     RecordSession(Context themed, WindowManager wm, boolean passThrough, Host host) {
@@ -146,8 +163,10 @@ final class RecordSession {
     }
 
     private void updateCount() {
-        countText.setText(context.getString(passThrough ? R.string.record_count_pass : R.string.record_count_only,
-                strokes.size()));
+        String text = context.getString(passThrough ? R.string.record_count_pass : R.string.record_count_only,
+                strokes.size());
+        if (failed > 0) text += context.getString(R.string.record_failed, failed);
+        countText.setText(text);
     }
 
     // ---- 구멍 ----
@@ -191,7 +210,7 @@ final class RecordSession {
         if (holeX != cx || holeY != cy) layoutHole(cx, cy);
         plugOpen = true;
         Overlays.setTouchable(wm, panes[PLUG], paneParams[PLUG], false);
-        holeReadyAt = SystemClock.uptimeMillis() + REPLAY_DELAY_MS;
+        holeReadyAt = SystemClock.uptimeMillis() + replayDelayMs;
     }
 
     private void closePlug() {
@@ -220,32 +239,66 @@ final class RecordSession {
     private void pump() {
         capture.removeCallbacks(pump);
         if (!active || inFlight || pending.isEmpty()) return;
+        // 실제 손가락이 화면에 있으면 보낸 터치가 바로 취소되므로, 떨어질 때까지 기다린다 (UP에서 다시 부름)
+        if (fingerDown()) return;
         RecordedStroke s = pending.peek();
-        openHoleAt(px(s.startX()), px(s.startY()));
+        if (!nearHole(s)) openHoleAt(px(s.startX()), px(s.startY()));
+        else if (!plugOpen) openHoleAt(holeX, holeY);
         long wait = holeReadyAt - SystemClock.uptimeMillis();
         if (wait > 0) {
             capture.postDelayed(pump, wait);
             return;
         }
         pending.poll();
-        send(s, PathSimplifier.simplify(s.points, Overlays.dp(context, 2)), 0);
+        send(s);
     }
 
-    private void send(RecordedStroke s, List<float[]> path, int retry) {
+    /** 이 터치를 지금 구멍 자리로 보내도 되는지 (구멍을 옮기면 반영을 또 기다려야 해서) */
+    private boolean nearHole(RecordedStroke s) {
+        if (holeX == Integer.MIN_VALUE) return false;
+        float near = Overlays.dp(context, NEAR_DP);
+        return Math.abs(s.startX() - holeX) <= near && Math.abs(s.startY() - holeY) <= near;
+    }
+
+    private boolean fingerDown() {
+        return currentOwner != null || echoOwner != null || multiTouch;
+    }
+
+    private void send(RecordedStroke s) {
         inFlight = true;
-        if (retry == 0) s.sentAt = SystemClock.uptimeMillis(); // 앱이 이 터치를 받기 시작하는 때
+        echoed = false;
+        touchedWhileSending = false;
+        s.attempts++;
+        s.sentAt = SystemClock.uptimeMillis(); // 앱이 이 터치를 받기 시작하는 때 (다시 보내면 그 시각)
+        List<float[]> simplified = PathSimplifier.simplify(s.points, Overlays.dp(context, 2));
+        // 구멍 자리에서 시작하도록 경로 전체를 옮긴다 (가까운 연타는 구멍을 옮기지 않으므로 몇 픽셀 다를 수 있음).
+        // 단계에 저장되는 좌표는 손가락이 누른 그대로다.
+        float dx = holeX - s.startX(), dy = holeY - s.startY();
+        List<float[]> path = new ArrayList<>(simplified.size());
+        for (float[] q : simplified) path.add(new float[]{q[0] + dx, q[1] + dy});
         host.replay(path, Math.min(s.durationMs(), 60_000), completed -> {
-            if (!active) {
-                inFlight = false;
+            inFlight = false;
+            if (!active) return;
+            boolean delivered = completed && !echoed;
+            if (!completed && touchedWhileSending) s.attempts--; // 손가락 때문에 취소된 것은 세지 않음
+            if (echoed) {
+                // 구멍이 아직 안 열려 녹화 창이 받았다: 기다리는 시간을 늘린다
+                replayDelayMs = Math.min(REPLAY_DELAY_MAX_MS, replayDelayMs + REPLAY_DELAY_STEP_MS);
+                holeReadyAt = SystemClock.uptimeMillis() + replayDelayMs;
+            }
+            if (!delivered && s.attempts < MAX_ATTEMPTS) {
+                pending.addFirst(s); // 구멍은 열린 채로 두고 다시 보낸다
+                pump();
                 return;
             }
-            if (!completed && retry < MAX_RETRY) {
-                send(s, path, retry + 1); // 구멍은 아직 열려 있다
-                return;
+            if (!delivered) {
+                failed++;
+                updateCount();
             }
             s.releasedAt = SystemClock.uptimeMillis();
-            inFlight = false;
-            closePlug();
+            // 다음 터치가 가까우면 구멍을 연 채로 바로 보낸다. 아니면 막는다.
+            RecordedStroke next = pending.peek();
+            if (next == null || !nearHole(next)) closePlug();
             pump();
         });
     }
@@ -258,8 +311,24 @@ final class RecordSession {
 
     /** 녹화 창들이 받은 터치를 처리한다 */
     private void handleTouch(View owner, MotionEvent e) {
+        if (owner == echoOwner) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                echoOwner = null;
+                pump();
+            }
+            return;
+        }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                if (inFlight && Math.abs(px(e.getRawX()) - holeX) <= HOLE_PX
+                        && Math.abs(px(e.getRawY()) - holeY) <= HOLE_PX) {
+                    // 방금 보낸 터치가 구멍이 열리기 전에 녹화 창으로 들어왔다 → 기록하지 않음
+                    echoed = true;
+                    echoOwner = owner;
+                    return;
+                }
+                if (inFlight) touchedWhileSending = true;
                 if (current != null || multiTouch) {
                     // 다른 창에서 손가락이 하나 더 닿음 → 멀티터치, 둘 다 버린다
                     current = null;
@@ -294,6 +363,7 @@ final class RecordSession {
                     current = null;
                     if (currentOwner == null) multiTouch = false;
                     capture.invalidate();
+                    pump(); // 손가락이 떨어졌으니 기다리던 전달을 보낸다
                     return;
                 }
                 current.points.add(new float[]{e.getRawX(), e.getRawY()});

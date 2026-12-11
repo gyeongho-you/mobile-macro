@@ -170,6 +170,7 @@
     <string name="record_stop">녹화 끝내기</string>
     <string name="record_count_pass">녹화 중 · %1$d개</string>
     <string name="record_count_only">기록만 · %1$d개</string>
+    <string name="record_failed"> · 전달 못 함 %1$d</string>
     <string name="record_started_pass">녹화 시작: 화면을 평소처럼 누르세요. 손을 뗀 뒤 앱에 전달돼요. 빨간 버튼으로 끝냅니다.</string>
     <string name="record_started_only">녹화 시작 (기록만): 앱에는 전달되지 않아요. 빨간 버튼으로 끝냅니다.</string>
     <string name="record_added">녹화한 단계 %1$d개를 추가했어요</string>

@@ -26,6 +26,9 @@ public final class RecordedStroke {
      */
     public boolean queued;
 
+    /** 전달 모드에서 앱에 보내 본 횟수 (취소되면 다시 보낸다) */
+    public int attempts;
+
     public long delayReference() {
         return releasedAt > 0 ? releasedAt : upTime;
     }
