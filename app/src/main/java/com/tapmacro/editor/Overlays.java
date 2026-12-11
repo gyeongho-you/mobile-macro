@@ -50,15 +50,24 @@ public final class Overlays {
         return p;
     }
 
+    /**
+     * 창으로 붙어 있는지. addView 직후에는 isAttachedToWindow()가 다음 화면 갱신 전까지 false라서
+     * (그 사이 다시 addView하면 튕기고, 터치 설정을 바꿔도 반영이 안 됨) 부모(창 루트)로 판단한다.
+     * removeView하면 부모는 바로 null이 된다.
+     */
+    public static boolean isAdded(View view) {
+        return view != null && view.getParent() != null;
+    }
+
     public static void setTouchable(WindowManager wm, View view, WindowManager.LayoutParams p, boolean touchable) {
         int before = p.flags;
         if (touchable) p.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         else p.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        if (before != p.flags && view.isAttachedToWindow()) wm.updateViewLayout(view, p);
+        if (before != p.flags && isAdded(view)) wm.updateViewLayout(view, p);
     }
 
     public static void remove(WindowManager wm, View view) {
-        if (view == null || !view.isAttachedToWindow()) return;
+        if (!isAdded(view)) return;
         try {
             wm.removeView(view);
         } catch (IllegalArgumentException ignored) {

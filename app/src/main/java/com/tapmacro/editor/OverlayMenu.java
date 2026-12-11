@@ -64,7 +64,7 @@ final class OverlayMenu {
     }
 
     boolean isShown() {
-        return root != null && root.isAttachedToWindow();
+        return Overlays.isAdded(root);
     }
 
     void dismiss() {

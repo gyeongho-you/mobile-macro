@@ -208,7 +208,7 @@ final class StepDetailPanel {
     }
 
     boolean isShown() {
-        return frame.isAttachedToWindow();
+        return Overlays.isAdded(frame);
     }
 
     void hide() {
@@ -219,7 +219,7 @@ final class StepDetailPanel {
         ScreenInfo screen = ScreenInfo.of(context);
         params.width = Math.min(Math.round(screen.width * 0.92f), Overlays.dp(context, 440));
         params.height = Math.min(Math.round(screen.height * 0.8f), Overlays.dp(context, 620));
-        if (frame.isAttachedToWindow()) wm.updateViewLayout(frame, params);
+        if (Overlays.isAdded(frame)) wm.updateViewLayout(frame, params);
         else wm.addView(frame, params);
         frame.requestFocus();
     }

@@ -153,7 +153,7 @@ final class StepListPanel {
     }
 
     boolean isShown() {
-        return frame.isAttachedToWindow();
+        return Overlays.isAdded(frame);
     }
 
     void show() {
@@ -162,7 +162,7 @@ final class StepListPanel {
         params.height = Math.round(screen.height * 0.45f);
         params.y = Overlays.dp(context, 24);
         refresh();
-        if (frame.isAttachedToWindow()) wm.updateViewLayout(frame, params);
+        if (Overlays.isAdded(frame)) wm.updateViewLayout(frame, params);
         else wm.addView(frame, params);
     }
 

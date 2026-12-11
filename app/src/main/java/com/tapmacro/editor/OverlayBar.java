@@ -139,7 +139,7 @@ public final class OverlayBar {
     }
 
     public void show() {
-        if (!view.isAttachedToWindow()) wm.addView(view, params);
+        if (!Overlays.isAdded(view)) wm.addView(view, params);
     }
 
     /** 막대 전체 진하기 (0~1) */
@@ -161,7 +161,7 @@ public final class OverlayBar {
         ScreenInfo s = ScreenInfo.of(context);
         params.x = Math.max(0, Math.min(s.width - Math.max(1, view.getWidth()), x));
         params.y = Math.max(0, Math.min(s.height - Math.max(1, view.getHeight()), y));
-        if (view.isAttachedToWindow()) wm.updateViewLayout(view, params);
+        if (Overlays.isAdded(view)) wm.updateViewLayout(view, params);
     }
 
     /** 맨 아래 얇은 진행 줄 (실행 중 조작 막대). 0~1000. */
@@ -185,7 +185,7 @@ public final class OverlayBar {
     }
 
     public boolean isShown() {
-        return view.isAttachedToWindow();
+        return Overlays.isAdded(view);
     }
 
     @SuppressLint("ClickableViewAccessibility")

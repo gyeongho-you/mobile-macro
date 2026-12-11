@@ -114,13 +114,13 @@ final class DisplayPanel {
     }
 
     boolean isShown() {
-        return frame.isAttachedToWindow();
+        return Overlays.isAdded(frame);
     }
 
     void show() {
         ScreenInfo screen = ScreenInfo.of(context);
         params.width = Math.min(Math.round(screen.width * 0.92f), Overlays.dp(context, 400));
-        if (frame.isAttachedToWindow()) wm.updateViewLayout(frame, params);
+        if (Overlays.isAdded(frame)) wm.updateViewLayout(frame, params);
         else wm.addView(frame, params);
     }
 

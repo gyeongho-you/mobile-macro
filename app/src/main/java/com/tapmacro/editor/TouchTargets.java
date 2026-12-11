@@ -54,7 +54,7 @@ final class TouchTargets {
             WindowManager.LayoutParams p = (WindowManager.LayoutParams) v.getLayoutParams();
             if (p == null) p = params(size);
             int x = Math.round(pt[0]) - size / 2, y = Math.round(pt[1]) - size / 2;
-            if (v.isAttachedToWindow()) {
+            if (Overlays.isAdded(v)) {
                 if (p.x != x || p.y != y || p.width != size) {
                     p.x = x;
                     p.y = y;

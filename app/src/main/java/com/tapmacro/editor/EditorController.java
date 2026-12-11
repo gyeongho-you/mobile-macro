@@ -303,7 +303,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         markers.setScreenSize(screen.width, screen.height);
         markerParams.width = screen.width;
         markerParams.height = screen.height;
-        if (markers.isAttachedToWindow()) wm.updateViewLayout(markers, markerParams);
+        if (Overlays.isAdded(markers)) wm.updateViewLayout(markers, markerParams);
         markers.relayout();
         if (list.isShown()) list.show();
         if (display.isShown()) display.show();

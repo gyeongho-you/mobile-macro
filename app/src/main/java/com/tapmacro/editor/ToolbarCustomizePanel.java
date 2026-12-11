@@ -192,7 +192,7 @@ final class ToolbarCustomizePanel {
         ScreenInfo screen = ScreenInfo.of(context);
         params.width = Math.min(Math.round(screen.width * 0.92f), Overlays.dp(context, 420));
         params.height = Math.min(Math.round(screen.height * 0.8f), Overlays.dp(context, 640));
-        if (frame.isAttachedToWindow()) wm.updateViewLayout(frame, params);
+        if (Overlays.isAdded(frame)) wm.updateViewLayout(frame, params);
         else wm.addView(frame, params);
     }
 
@@ -201,7 +201,7 @@ final class ToolbarCustomizePanel {
     }
 
     boolean isShown() {
-        return frame.isAttachedToWindow();
+        return Overlays.isAdded(frame);
     }
 
     private final class Adapter extends RecyclerView.Adapter<Holder> {
