@@ -281,6 +281,10 @@
     <string name="pin_release">고정 풀기</string>
     <string name="run_from_n">%1$d번부터 실행</string>
     <string name="selected_chip">%1$d번 ✕</string>
+    <string name="crash_title">지난번에 앱이 멈췄어요</string>
+    <string name="crash_msg">아래 오류 내용을 복사해서 보내 주면 원인을 고칠 수 있어요.</string>
+    <string name="crash_copy">복사</string>
+    <string name="crash_copied">오류 내용을 복사했어요.</string>
     <string name="selection_clear">선택 해제</string>
     <string name="deleted_n">%1$d번을 지웠어요.</string>
     <string name="clear_all_title">전체 삭제</string>

@@ -54,6 +54,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CrashLog.install(this);
         setContentView(R.layout.activity_main);
         store = new MacroStore(this, new DefaultsStore(this));
         ((com.google.android.material.appbar.MaterialToolbar) findViewById(R.id.toolbar)).setOnMenuItemClickListener(item -> {
@@ -113,6 +114,7 @@ public class MainActivity extends AppCompatActivity {
     // ---- 앱 시작: 항상 새 매크로 ----
 
     private void onAppStart() {
+        if (showLastCrash()) return;
         MacroService s = MacroService.get();
         // 편집·실행 중에 첫 화면을 다시 연 것이면 그대로 둔다
         if (s != null && (s.isEditorOpen() || s.getRunState() != MacroRunner.State.IDLE)) return;
@@ -132,6 +134,35 @@ public class MainActivity extends AppCompatActivity {
         } else {
             store.startNew();
         }
+    }
+
+    /** 지난번에 앱이 튕겼으면 오류 내용을 보여 주고 복사할 수 있게 한다 */
+    private boolean showLastCrash() {
+        String crash = CrashLog.read(this);
+        if (crash == null) return false;
+        CrashLog.clear(this);
+        TextView body = new TextView(this);
+        body.setText(crash);
+        body.setTextIsSelectable(true);
+        body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+        body.setTypeface(android.graphics.Typeface.MONOSPACE);
+        int p = Math.round(getResources().getDisplayMetrics().density * 20);
+        body.setPadding(p, p / 2, p, 0);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(body);
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.crash_title)
+                .setMessage(R.string.crash_msg)
+                .setView(scroll)
+                .setPositiveButton(R.string.crash_copy, (d, w) -> {
+                    android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("crash", crash));
+                    Toast.makeText(this, R.string.crash_copied, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(R.string.close, null)
+                .setOnDismissListener(d -> onAppStart())
+                .show();
+        return true;
     }
 
     // ---- 매크로 카드 ----

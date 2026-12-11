@@ -67,6 +67,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        CrashLog.install(this);
         debugLog = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
 
         runner = new MacroRunner(new HandlerScheduler(), this, new GesturePlanner(new Random()));
