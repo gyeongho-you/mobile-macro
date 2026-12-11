@@ -5,13 +5,13 @@ import android.view.WindowManager;
 import android.widget.ImageView;
 
 import com.tapmacro.editor.OverlayBar;
-import com.tapmacro.editor.OverlayPrefs;
 import com.tapmacro.editor.Overlays;
 
 /**
  * 실행 중에 떠 있는 작은 조작 막대: [이동 손잡이] [일시정지/이어하기] [정지(빨강)] [5/10 단계 · 반복 2/3]
- * 맨 아래 얇은 진행 줄. 진하기는 표시 옵션의 툴바 값을 따른다.
- * 매크로 좌표를 가리면 손잡이를 끌어 옮긴다.
+ * 맨 아래 얇은 진행 줄.
+ * 실행을 시작할 때 매크로가 누르는 점에서 가장 먼 모서리·가장자리로 스스로 옮기고,
+ * 끌어서 점 위에 놓으면 알리고 다시 먼 곳으로 밀어 낸다 (막대 밑의 점은 앱 대신 막대가 눌리므로).
  *
  * 이 창이 실행 중에만 화면 켜짐 유지(FLAG_KEEP_SCREEN_ON)와 밝기 최저(screenBrightness)를 건다.
  * 시스템 밝기 설정은 건드리지 않으므로, 일시정지·정지하면 원래 밝기로 바로 돌아온다.
@@ -36,6 +36,14 @@ class ControlOverlay {
     private android.widget.TextView progressText;
     private android.widget.ProgressBar progressBar;
     private String lastProgress = "";
+    /** 피할 점들. 새로 실행할 때 정해 주면 다음 show에서 자리를 잡는다. */
+    private java.util.List<float[]> avoid = new java.util.ArrayList<>();
+    private boolean placePending;
+
+    void setAvoidPoints(java.util.List<float[]> points) {
+        avoid = points;
+        placePending = true;
+    }
 
     ControlOverlay(Context context, Actions actions) {
         this.context = context;
@@ -50,6 +58,7 @@ class ControlOverlay {
     void show(boolean paused, boolean dim) {
         if (bar == null) {
             bar = new OverlayBar(context, wm, Overlays.dp(context, 16), Overlays.dp(context, 96));
+            bar.setOnMoved(this::onMoved);
             pauseButton = bar.addButton(R.drawable.ic_pause, context.getString(R.string.bar_pause),
                     v -> actions.onPauseResume());
             ImageView stop = bar.addButton(R.drawable.ic_stop, context.getString(R.string.bar_stop),
@@ -59,7 +68,6 @@ class ControlOverlay {
             waitText = bar.addText();
             progressBar = bar.addProgress();
         }
-        bar.setRestingAlpha(OverlayPrefs.load(context).barAlpha());
         WindowManager.LayoutParams p = bar.params;
         if (paused) {
             p.flags &= ~WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
@@ -68,11 +76,35 @@ class ControlOverlay {
             p.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
             p.screenBrightness = dim ? DIM_BRIGHTNESS : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
         }
+        if (placePending) {
+            placePending = false;
+            place();
+        }
         if (bar.isShown()) wm.updateViewLayout(bar.view, p);
         else bar.show();
         pauseButton.setImageResource(paused ? R.drawable.ic_play : R.drawable.ic_pause);
         String label = context.getString(paused ? R.string.bar_resume : R.string.bar_pause);
         pauseButton.setContentDescription(label);
+    }
+
+    /** 점에서 가장 먼 후보 자리로 */
+    private void place() {
+        bar.view.measure(android.view.View.MeasureSpec.UNSPECIFIED, android.view.View.MeasureSpec.UNSPECIFIED);
+        ScreenInfo screen = ScreenInfo.of(context);
+        int[] xy = BarPlacer.best(avoid, screen.width, screen.height,
+                bar.view.getMeasuredWidth(), bar.view.getMeasuredHeight(), Overlays.dp(context, 8));
+        bar.params.x = xy[0];
+        bar.params.y = xy[1];
+    }
+
+    /** 끌어서 놓았을 때: 점을 가리면 다시 먼 곳으로 */
+    private void onMoved() {
+        if (bar == null || avoid.isEmpty()) return;
+        int w = bar.view.getWidth(), h = bar.view.getHeight();
+        if (!BarPlacer.covers(avoid, bar.params.x, bar.params.y, w, h, Overlays.dp(context, 4))) return;
+        place();
+        if (bar.isShown()) wm.updateViewLayout(bar.view, bar.params);
+        android.widget.Toast.makeText(context, R.string.control_bar_covers, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     void hide() {

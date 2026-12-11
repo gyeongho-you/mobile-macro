@@ -29,7 +29,8 @@ import java.util.List;
  * 스와이프는 시작점 → 끝점(속 빈 동그라미) 화살표.
  * 실행 중: 지금 단계는 초록 + 크게 + 숨 쉬듯 깜빡임, 끝난 단계는 흐리게 (전체 보기일 때).
  *
- * 편집 중: 마커를 끌어 옮기고, 짧게 누르면 선택, 길게 누르면 상세 설정.
+ * 편집 중: 마커를 끌어 옮기고, 짧게 누르면 선택(선택한 것을 다시 누르면 설정), 길게 누르면 상세 설정.
+ * 고정 선택 중에는 그 단계만 잡히고 나머지는 흐리게 잠긴다.
  * 실행 중: 터치는 받지 않고(창이 FLAG_NOT_TOUCHABLE) 지금 단계만 강조한다.
  */
 @SuppressLint("ViewConstructor")
@@ -46,8 +47,12 @@ public class MarkerView extends View {
         /** 빈 곳을 눌렀을 때 */
         void onEmptyTap();
 
-        /** 마커를 잡았을 때 true, 놓았을 때 false (창을 잠깐 진하게) */
+        /** 마커를 잡았을 때 true, 놓았을 때 false (잠깐 진하게) */
         default void onMarkerTouch(boolean touching) {
+        }
+
+        /** 끌기를 시작했을 때 (마커 옆 툴을 잠깐 숨김) */
+        default void onDragStart() {
         }
     }
 
@@ -55,6 +60,8 @@ public class MarkerView extends View {
     private final OverlayPrefs prefs;
     private List<Step> steps = new ArrayList<>();
     private int selected = -1;
+    /** 고정 선택: 이 단계만 고치고 옮길 수 있다 (나머지는 흐리게 잠김). -1이면 없음. */
+    private int pinned = -1;
     private int highlight = -1;
     private boolean running;
     private int screenW, screenH;
@@ -81,6 +88,9 @@ public class MarkerView extends View {
     private final android.graphics.RectF tagRect = new android.graphics.RectF();
     /** 끝난 단계 진하기 */
     private static final float DONE_ALPHA = 0.35f;
+    /** 고정 선택 중 잠긴 단계 진하기 */
+    private static final float LOCKED_ALPHA = 0.3f;
+    private static final int COLOR_PINNED = 0xFFF57C00;
     /** 깜빡임: 한 주기를 PULSE_STEPS번에 나눠 PULSE_TICK_MS마다 다시 그린다 (매 프레임 그리지 않아 가볍다) */
     private static final int PULSE_STEPS = 10;
     private static final long PULSE_TICK_MS = 150;
@@ -173,6 +183,12 @@ public class MarkerView extends View {
         tagText.setTextSize(sp(11));
     }
 
+    /** 진하기(setAlpha)를 줄 때 화면 크기 임시 레이어를 만들지 않게 한다 (메모리·그리기 비용) */
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false;
+    }
+
     /** 마커가 안 보이거나(숨김) 너무 많으면 깜빡임을 건너뛴다 */
     private boolean pulseWorthIt() {
         if (prefs.runDisplay == OverlayPrefs.RunDisplay.HIDDEN) return false;
@@ -229,6 +245,52 @@ public class MarkerView extends View {
 
     public int getSelected() {
         return selected;
+    }
+
+    public void setPinned(int index) {
+        pinned = index;
+        relayout();
+    }
+
+    /** 고정 선택 중 이 단계가 잠겼는지 */
+    private boolean locked(int index) {
+        return pinned >= 0 && index != pinned && !running;
+    }
+
+    /**
+     * 터치를 받을 점들 (마커 묶음 가운데, 스와이프 끝점). "둘 다 누르기" 모드에서 이 자리에만 작은 터치 창을 둔다.
+     * 고정 선택 중에는 그 단계의 점만.
+     */
+    public List<float[]> touchPoints() {
+        List<float[]> out = new ArrayList<>();
+        if (running) return out;
+        for (MarkerLayout.Group g : groups) {
+            boolean any = false;
+            for (int m : g.members) if (!locked(m)) any = true;
+            if (any) out.add(new float[]{g.x, g.y});
+        }
+        for (int i = 0; i < steps.size(); i++) {
+            if (!visible[i] || locked(i)) continue;
+            Step s = steps.get(i);
+            if (s.type == StepType.SWIPE) out.add(new float[]{s.x2, s.y2});
+        }
+        return out;
+    }
+
+    public float touchRadius() {
+        return touchRadius;
+    }
+
+    /** 터치 창을 다 둘 수 없을 때 기준점: 고정·선택한 마커, 없으면 화면 가운데 */
+    public float[] anchorPoint() {
+        int i = pinned >= 0 ? pinned : selected;
+        if (i >= 0 && i < steps.size()) return new float[]{steps.get(i).x1, steps.get(i).y1};
+        return new float[]{screenW / 2f, screenH / 2f};
+    }
+
+    /** 다른 창(작은 터치 창)이 받은 터치를 그대로 처리한다. 좌표는 화면 기준(raw)이라 그대로 쓸 수 있다. */
+    public boolean handleTouch(MotionEvent e) {
+        return onTouchEvent(e);
     }
 
     public void setRunning(boolean running) {
@@ -291,8 +353,10 @@ public class MarkerView extends View {
                 canvas.drawCircle(g.x, g.y, rr + dp(2.5f), contrast);
                 canvas.drawCircle(g.x, g.y, rr - dp(2.5f), contrast);
             }
-            drawCircle(canvas, g.x, g.y, label(first), isSel, isRun, false,
-                    firstStep.type == StepType.WAIT_COLOR ? colorWait : colorPrimary, done(first) && !isRun);
+            boolean isPinned = g.members.contains(pinned) && !running;
+            int base = isPinned ? COLOR_PINNED : firstStep.type == StepType.WAIT_COLOR ? colorWait : colorPrimary;
+            drawCircle(canvas, g.x, g.y, label(isPinned ? pinned : first), isSel || isPinned, isRun, false,
+                    base, (done(first) && !isRun) || (!isPinned && locked(first)));
             if (g.members.size() > 1) drawBadge(canvas, g.x, g.y, "+" + (g.members.size() - 1));
         }
         canvas.restore();
@@ -317,8 +381,10 @@ public class MarkerView extends View {
 
     private void drawSwipe(Canvas canvas, Step s, int index) {
         boolean isRun = index == highlight;
-        boolean faded = done(index) && !isRun;
-        line.setColor(withAlpha(isRun ? colorRun : colorPrimary, faded ? DONE_ALPHA : 1f));
+        boolean isLocked = locked(index);
+        boolean faded = (done(index) && !isRun) || isLocked;
+        int swipeColor = index == pinned && !running ? COLOR_PINNED : colorPrimary;
+        line.setColor(withAlpha(isRun ? colorRun : swipeColor, isLocked ? LOCKED_ALPHA : faded ? DONE_ALPHA : 1f));
         canvas.drawLine(s.x1, s.y1, s.x2, s.y2, line);
         // 끝점 앞의 화살촉
         double angle = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
@@ -331,7 +397,8 @@ public class MarkerView extends View {
         arrow.moveTo(tipX, tipY);
         arrow.lineTo((float) (tipX - Math.cos(angle + 0.5) * wing), (float) (tipY - Math.sin(angle + 0.5) * wing));
         canvas.drawPath(arrow, line);
-        drawCircle(canvas, s.x2, s.y2, label(index), index == selected, isRun, true, colorPrimary, faded);
+        drawCircle(canvas, s.x2, s.y2, label(index), index == selected || (index == pinned && !running), isRun, true,
+                swipeColor, faded);
     }
 
     private void drawCircle(Canvas canvas, float x, float y, String label,
@@ -413,6 +480,10 @@ public class MarkerView extends View {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 down = MarkerLayout.hitTest(steps, visible, groups, x, y, touchRadius);
+                if (down != null && pinned >= 0 && down.index != pinned) {
+                    // 고정 선택 중: 묶음 안에 고정 단계가 있으면 그것을 잡고, 아니면 무시 (잠김)
+                    down = pinnedHit(x, y);
+                }
                 downX = x;
                 downY = y;
                 dragging = false;
@@ -427,7 +498,7 @@ public class MarkerView extends View {
                 if (!dragging && Math.hypot(x - downX, y - downY) > touchSlop) {
                     dragging = true;
                     handler.removeCallbacks(longPress);
-                    if (selected != down.index) setSelected(down.index);
+                    callback.onDragStart();
                 }
                 if (dragging) moveTo(down, x, y);
                 return true;
@@ -456,6 +527,17 @@ public class MarkerView extends View {
             default:
                 return true;
         }
+    }
+
+    /** 고정 단계의 시작점·끝점 중 손가락에 닿는 것 */
+    private MarkerLayout.Hit pinnedHit(float x, float y) {
+        if (pinned < 0 || pinned >= steps.size()) return null;
+        Step s = steps.get(pinned);
+        if (s.type == StepType.SWIPE && Math.hypot(x - s.x2, y - s.y2) <= touchRadius) {
+            return new MarkerLayout.Hit(pinned, true);
+        }
+        if (Math.hypot(x - s.x1, y - s.y1) <= touchRadius) return new MarkerLayout.Hit(pinned, false);
+        return null;
     }
 
     private void moveTo(MarkerLayout.Hit hit, float x, float y) {

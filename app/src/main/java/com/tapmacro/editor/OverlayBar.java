@@ -14,49 +14,64 @@ import androidx.appcompat.widget.TooltipCompat;
 import androidx.core.content.ContextCompat;
 
 import com.tapmacro.R;
+import com.tapmacro.ScreenInfo;
 
 /**
- * 다른 앱 위에 뜨는 어두운 알약 모양 막대 (편집 툴바, 실행 중 조작 막대 공통).
- * 버튼은 48dp 동그라미 아이콘, 길게 누르면 이름 풍선. 맨 앞 손잡이를 끌면 막대가 움직인다.
+ * 다른 앱 위에 뜨는 어두운 알약 모양 막대 (편집 툴바, 실행 중 조작 막대, 녹화·스포이드 막대 공통).
+ * 버튼은 동그란 아이콘(기본 40dp), 길게 누르면 이름 풍선. 맨 앞 손잡이를 끌면 막대가 움직인다.
+ * 투명도는 창이 아니라 View 알파로 준다 (일부 기기는 창 알파를 무시함).
  */
 public final class OverlayBar {
 
     public final LinearLayout view;
-    private float restingAlpha = 1f;
     public final WindowManager.LayoutParams params;
     private final Context context;
     private final WindowManager wm;
-    private LinearLayout rows;
+    private final LinearLayout rows;
     private LinearLayout row;
+    private int buttonDp = 40;
+    private Runnable onMoved;
 
     public OverlayBar(Context context, WindowManager wm, int x, int y) {
         this.context = context;
         this.wm = wm;
-        view = new LinearLayout(context) {
-            @Override
-            public boolean dispatchTouchEvent(MotionEvent e) {
-                // 누르거나 끄는 동안은 진하게, 손을 떼면 다시 반투명
-                int a = e.getActionMasked();
-                if (a == MotionEvent.ACTION_DOWN) setWindowAlpha(1f);
-                else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) setWindowAlpha(restingAlpha);
-                return super.dispatchTouchEvent(e);
-            }
-        };
+        view = new LinearLayout(context);
         view.setOrientation(LinearLayout.HORIZONTAL);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setBackgroundResource(R.drawable.bg_overlay_bar);
-        int pad = Overlays.dp(context, 4);
+        int pad = Overlays.dp(context, 3);
         view.setPadding(pad, pad, pad, pad);
         view.setElevation(Overlays.dp(context, 6));
         params = Overlays.floating(WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT, false);
         params.x = x;
         params.y = y;
+        // 상태바·내비게이션바 영역까지 갈 수 있게 (없으면 시스템이 그 안쪽으로 밀어 넣어 화면 끝에 못 감)
+        params.flags |= WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            params.layoutInDisplayCutoutMode = android.os.Build.VERSION.SDK_INT >= 30
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         addHandle();
         rows = new LinearLayout(context);
         rows.setOrientation(LinearLayout.VERTICAL);
         view.addView(rows);
         newRow();
+    }
+
+    /** 버튼 크기 (dp). 버튼을 넣기 전에 정한다. */
+    public void setButtonSizeDp(int dp) {
+        buttonDp = dp;
+    }
+
+    public int buttonSizePx() {
+        return Overlays.dp(context, buttonDp);
+    }
+
+    /** 손잡이로 옮기기를 마쳤을 때 */
+    public void setOnMoved(Runnable onMoved) {
+        this.onMoved = onMoved;
     }
 
     /** 버튼이 많을 때 다음 줄로 (좁은 화면에서도 툴바가 잘리지 않게) */
@@ -67,13 +82,18 @@ public final class OverlayBar {
         rows.addView(row);
     }
 
+    /** 버튼을 모두 지운다 (툴바 꾸미기 후 다시 만들 때) */
+    public void clearButtons() {
+        rows.removeAllViews();
+        newRow();
+    }
+
     /** 아이콘 버튼을 추가하고 돌려준다. */
     public ImageView addButton(int iconRes, String label, View.OnClickListener onClick) {
         ImageView b = new ImageView(context);
-        int size = Overlays.dp(context, 48);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-        b.setLayoutParams(lp);
-        int p = Overlays.dp(context, 12);
+        int size = buttonSizePx();
+        b.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        int p = Math.round(size * 0.24f);
         b.setPadding(p, p, p, p);
         b.setImageResource(iconRes);
         b.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.overlay_icon)));
@@ -83,6 +103,16 @@ public final class OverlayBar {
         b.setBackground(ContextCompat.getDrawable(context, android.R.drawable.list_selector_background));
         row.addView(b);
         return b;
+    }
+
+    /** 버튼 사이 얇은 세로 구분선 */
+    public void addDivider() {
+        View d = new View(context);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Overlays.dp(context, 1), buttonSizePx() / 2);
+        lp.leftMargin = lp.rightMargin = Overlays.dp(context, 3);
+        d.setLayoutParams(lp);
+        d.setBackgroundColor(0x40FFFFFF);
+        row.addView(d);
     }
 
     /** 짧은 글자 표시 (대기 남은 시간 등). 처음에는 숨김. */
@@ -109,18 +139,28 @@ public final class OverlayBar {
     }
 
     public void show() {
-        params.alpha = restingAlpha;
         if (!view.isAttachedToWindow()) wm.addView(view, params);
     }
 
-    /** 손을 대지 않을 때의 투명도 (툴바·조작 막대) */
+    /** 막대 전체 진하기 (0~1) */
     public void setRestingAlpha(float alpha) {
-        restingAlpha = alpha;
-        setWindowAlpha(alpha);
+        view.setAlpha(alpha);
     }
 
-    private void setWindowAlpha(float alpha) {
-        params.alpha = alpha;
+    /**
+     * 투명 모드: 진하기를 낮추고 터치를 받지 않는다 (아래 화면이 눌림).
+     * 되돌리는 버튼은 막대 바깥의 따로 뜬 작은 창이 맡는다.
+     */
+    public void setGhost(boolean ghost, float alpha) {
+        view.setAlpha(ghost ? alpha : 1f);
+        Overlays.setTouchable(wm, view, params, !ghost);
+    }
+
+    /** 위치를 옮긴다 (화면 밖으로는 나가지 않게) */
+    public void moveTo(int x, int y) {
+        ScreenInfo s = ScreenInfo.of(context);
+        params.x = Math.max(0, Math.min(s.width - Math.max(1, view.getWidth()), x));
+        params.y = Math.max(0, Math.min(s.height - Math.max(1, view.getHeight()), y));
         if (view.isAttachedToWindow()) wm.updateViewLayout(view, params);
     }
 
@@ -151,10 +191,10 @@ public final class OverlayBar {
     @SuppressLint("ClickableViewAccessibility")
     private void addHandle() {
         ImageView handle = new ImageView(context);
-        int w = Overlays.dp(context, 32), h = Overlays.dp(context, 48);
+        int w = Overlays.dp(context, 22), h = Overlays.dp(context, 40);
         handle.setLayoutParams(new LinearLayout.LayoutParams(w, h));
-        int p = Overlays.dp(context, 6);
-        handle.setPadding(p, Overlays.dp(context, 12), p, Overlays.dp(context, 12));
+        int p = Overlays.dp(context, 3);
+        handle.setPadding(p, Overlays.dp(context, 10), p, Overlays.dp(context, 10));
         handle.setImageResource(R.drawable.ic_drag);
         handle.setImageTintList(ColorStateList.valueOf(0x99FFFFFF));
         handle.setContentDescription(context.getString(R.string.bar_move));
@@ -172,9 +212,12 @@ public final class OverlayBar {
                         startY = params.y;
                         return true;
                     case MotionEvent.ACTION_MOVE:
-                        params.x = startX + Math.round(e.getRawX() - downX);
-                        params.y = startY + Math.round(e.getRawY() - downY);
-                        if (view.isAttachedToWindow()) wm.updateViewLayout(view, params);
+                        // 화면 밖으로는 못 나가게 막는다 (밖으로 끌었다가 되돌릴 때 헛도는 구간이 없게)
+                        moveTo(startX + Math.round(e.getRawX() - downX), startY + Math.round(e.getRawY() - downY));
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (onMoved != null) onMoved.run();
                         return true;
                     default:
                         return true;

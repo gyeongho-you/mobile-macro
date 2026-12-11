@@ -431,6 +431,15 @@
                             android:maxLines="1"
                             android:text="@string/log_title"
                             app:icon="@drawable/ic_list" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnDefaults"
+                            style="@style/Widget.Material3.Button.TextButton.Icon"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="@string/defaults_button"
+                            app:icon="@drawable/ic_tune" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

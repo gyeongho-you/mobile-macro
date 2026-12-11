@@ -58,7 +58,7 @@
         android:paddingEnd="@dimen/space_16"
         android:text="@string/display_near" />
 
-    <!-- 진하기: 툴바·마커 / 설정 창 -->
+    <!-- 진하기: 마커 / 투명하게 한 툴바 -->
     <TextView
         android:id="@+id/txtBarOpacity"
         android:layout_width="wrap_content"
@@ -74,7 +74,7 @@
         android:layout_marginStart="@dimen/space_8"
         android:layout_marginEnd="@dimen/space_8"
         android:stepSize="5"
-        android:valueFrom="30"
+        android:valueFrom="20"
         android:valueTo="100" />
 
     <TextView
@@ -91,8 +91,8 @@
         android:layout_marginStart="@dimen/space_8"
         android:layout_marginEnd="@dimen/space_8"
         android:stepSize="5"
-        android:valueFrom="30"
-        android:valueTo="100" />
+        android:valueFrom="0"
+        android:valueTo="60" />
 
     <TextView
         android:layout_width="match_parent"

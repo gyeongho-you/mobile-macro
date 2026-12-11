@@ -43,6 +43,35 @@
         android:textAppearance="?attr/textAppearanceBodyMedium"
         android:textColor="?attr/colorOnSurfaceVariant" />
 
+    <!-- 종류 바꾸기 (탭 ↔ 스와이프). 저장을 눌러야 적용 -->
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/detailType"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_24"
+        android:layout_marginTop="@dimen/space_8"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnTypeTap"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="@string/type_tap"
+            app:icon="@drawable/ic_tap" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnTypeSwipe"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="@string/type_swipe"
+            app:icon="@drawable/ic_swipe" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"

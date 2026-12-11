@@ -4,6 +4,8 @@ package com.tapmacro.engine;
 public class RunOptions {
     /** 시작 단계 위치 (포함) */
     public int start;
+    /** 첫 바퀴만 이 단계부터 시작 ("여기부터 실행"). -1이면 start. 반복할 때는 start부터. */
+    public int firstStart = -1;
     /** 끝 단계 위치 (포함). 단계 하나만 테스트하려면 start와 같게. */
     public int end;
     /** 반복 무시: 각 단계를 한 번씩만 실행 */

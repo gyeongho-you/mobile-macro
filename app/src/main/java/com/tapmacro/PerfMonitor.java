@@ -139,6 +139,24 @@ public final class PerfMonitor {
         return active;
     }
 
+    private int lastTargets = -1;
+    private long lastTargetsLogAt;
+
+    /**
+     * 편집기 "둘 다 누르기"의 작은 터치 창을 놓은 비용. 기록이 켜져 있을 때만,
+     * 개수가 50개 단위로 바뀌거나 16ms 넘게 걸렸을 때 (2초에 한 번까지) 남긴다.
+     */
+    public void recordTouchTargets(int count, double ms) {
+        if (!enabled) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean bucketChanged = lastTargets < 0 || count / 50 != lastTargets / 50;
+        if ((bucketChanged || ms > 16) && now - lastTargetsLogAt >= 2000) {
+            lastTargetsLogAt = now;
+            lastTargets = count;
+            log(String.format(Locale.US, "[성능] 터치 창 %d개, 놓는 데 %.1fms", count, ms));
+        }
+    }
+
     private static String describe(Snapshot a, Snapshot b, Stats s) {
         long wall = Math.max(1, b.wallMs - a.wallMs);
         double cpu = 100.0 * (b.cpuMs - a.cpuMs) / wall;

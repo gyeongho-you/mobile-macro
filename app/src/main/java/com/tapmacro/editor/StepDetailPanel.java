@@ -52,6 +52,10 @@ final class StepDetailPanel {
     private final WaitForm waitForm;
     private final TextView title, subtitle;
     private final View extra;
+    /** 종류 바꾸기 (탭·스와이프 단계 하나를 볼 때만) */
+    private final com.google.android.material.button.MaterialButtonToggleGroup typeGroup;
+    /** 지금 고른 종류 (저장하면 적용) */
+    private StepType chosenType;
     private final WindowManager.LayoutParams params;
 
     private List<Integer> targets;
@@ -91,6 +95,22 @@ final class StepDetailPanel {
         title = content.findViewById(R.id.detailTitle);
         subtitle = content.findViewById(R.id.detailSubtitle);
         extra = content.findViewById(R.id.btnDetailMore);
+        typeGroup = content.findViewById(R.id.detailType);
+        typeGroup.addOnButtonCheckedListener((g, id, checked) -> {
+            if (!checked || chosenType == null) return;
+            StepType t = id == R.id.btnTypeSwipe ? StepType.SWIPE : StepType.TAP;
+            if (t == chosenType) return;
+            chosenType = t;
+            // 누르는 시간만 새 종류의 기본값으로 (나머지 입력은 유지)
+            StepSettings now = new StepSettings();
+            if (form.readInto(now)) {
+                StepSettings d = host.defaultsFor(t);
+                now.durationMs = d.durationMs;
+                now.randomDurationMs = d.randomDurationMs;
+                form.fill(now);
+            }
+            form.setType(t);
+        });
         extra.setOnClickListener(this::showMenu);
 
         content.findViewById(R.id.btnDetailCancel).setOnClickListener(v -> hide());
@@ -160,6 +180,10 @@ final class StepDetailPanel {
                 ? context.getString(R.string.detail_pos_swipe, (int) s.x1, (int) s.y1, (int) s.x2, (int) s.y2)
                 : context.getString(R.string.detail_pos_tap, (int) s.x1, (int) s.y1));
         boolean isWait = s.type == StepType.WAIT_COLOR;
+        chosenType = null; // 아래 check가 리스너를 부르지 않게
+        typeGroup.setVisibility(isWait ? View.GONE : View.VISIBLE);
+        typeGroup.check(s.type == StepType.SWIPE ? R.id.btnTypeSwipe : R.id.btnTypeTap);
+        chosenType = isWait ? null : s.type;
         formRoot.setVisibility(isWait ? View.GONE : View.VISIBLE);
         waitForm.root.setVisibility(isWait ? View.VISIBLE : View.GONE);
         if (isWait) {
@@ -185,6 +209,8 @@ final class StepDetailPanel {
         subtitle.setText(R.string.bulk_desc);
         formRoot.setVisibility(View.VISIBLE);
         waitForm.root.setVisibility(View.GONE);
+        typeGroup.setVisibility(View.GONE);
+        chosenType = null;
         form.setBulk(true);
         form.setType(null);
         form.clear();
@@ -200,20 +226,10 @@ final class StepDetailPanel {
         Overlays.remove(wm, frame);
     }
 
-    private float panelAlpha = 1f;
-
-    /** 설정 창 진하기 (표시 옵션) */
-    void setPanelAlpha(float alpha) {
-        panelAlpha = alpha;
-        params.alpha = alpha;
-        frame.setRestingAlpha(alpha);
-    }
-
     private void attach() {
         ScreenInfo screen = ScreenInfo.of(context);
         params.width = Math.min(Math.round(screen.width * 0.92f), Overlays.dp(context, 440));
         params.height = Math.min(Math.round(screen.height * 0.8f), Overlays.dp(context, 620));
-        params.alpha = panelAlpha;
         if (frame.isAttachedToWindow()) wm.updateViewLayout(frame, params);
         else wm.addView(frame, params);
         frame.requestFocus();
@@ -230,6 +246,27 @@ final class StepDetailPanel {
     }
 
     /** @return 저장했으면 true (입력 오류가 있으면 창을 그대로 둠) */
+    /**
+     * 탭 ↔ 스와이프. 탭→스와이프는 끝점을 화면 짧은 변의 1/4만큼 위(자리가 없으면 아래)에,
+     * 스와이프→탭은 시작점 하나만 남긴다.
+     */
+    static void changeType(Step s, StepType to, int screenW, int screenH) {
+        if (to == StepType.SWIPE) {
+            float len = Math.min(screenW, screenH) * 0.25f;
+            s.x2 = s.x1;
+            s.y2 = s.y1 - len >= 0 ? s.y1 - len : Math.min(screenH - 1, s.y1 + len);
+        } else {
+            s.x2 = s.x1;
+            s.y2 = s.y1;
+        }
+        s.type = to;
+    }
+
+    private void changeType(Step s, StepType to) {
+        ScreenInfo screen = ScreenInfo.of(context);
+        changeType(s, to, screen.width, screen.height);
+    }
+
     private boolean save() {
         List<Step> steps = host.steps();
         if (targets.size() == 1 && steps.get(targets.get(0)).type == StepType.WAIT_COLOR) {
@@ -240,9 +277,11 @@ final class StepDetailPanel {
                 w.y1 = w.y2 = pickedPos[1];
             }
         } else if (targets.size() == 1) {
-            StepSettings edited = steps.get(targets.get(0)).settings.copy();
+            Step st = steps.get(targets.get(0));
+            StepSettings edited = st.settings.copy();
             if (!form.readInto(edited)) return false;
-            steps.get(targets.get(0)).settings = edited;
+            st.settings = edited;
+            if (chosenType != null && chosenType != st.type) changeType(st, chosenType);
         } else {
             // 입력 검사를 먼저 한 번 하고, 통과하면 각 단계에 적용
             if (!form.readInto(new StepSettings())) return false;

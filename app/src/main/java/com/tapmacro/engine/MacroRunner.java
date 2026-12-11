@@ -147,7 +147,7 @@ public class MacroRunner {
         generation++;
         steps = new ArrayList<>(macro.steps); // 실행 중 목록이 바뀌어도 영향 없게
         options = opts;
-        index = opts.start;
+        index = opts.firstStart > opts.start && opts.firstStart <= opts.end ? opts.firstStart : opts.start;
         repeatsDone = 0;
         loopsDone = 0;
         consecutiveCancels = 0;
@@ -156,7 +156,7 @@ public class MacroRunner {
         activeElapsedMs = 0;
         runningSince = scheduler.elapsedRealtime();
         setState(State.RUNNING);
-        listener.log("시작: 단계 " + (opts.start + 1) + "~" + (opts.end + 1)
+        listener.log("시작: 단계 " + (index + 1) + "~" + (opts.end + 1)
                 + (opts.loopCount == 1 ? "" : opts.loopCount == 0 ? ", 무한 반복" : ", 전체 " + opts.loopCount + "회")
                 + (opts.timeLimitMs > 0 ? ", 제한 " + (opts.timeLimitMs / 1000) + "초" : "")
                 + (opts.ignoreRepeat ? ", 반복 무시" : "")

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 단계 목록 한 줄: [끌기 손잡이] [번호 동그라미] [종류·좌표·횟수] [선택 체크] -->
+<!-- 단계 목록 한 줄: [끌기 손잡이] [번호 동그라미] [종류·좌표·횟수] [고정] [선택 체크] -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/rowRoot"
@@ -52,6 +52,16 @@
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
+
+    <ImageView
+        android:id="@+id/rowPin"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/pin_this"
+        android:padding="10dp"
+        android:src="@drawable/ic_pin"
+        app:tint="?attr/colorOnSurfaceVariant" />
 
     <com.google.android.material.checkbox.MaterialCheckBox
         android:id="@+id/rowCheck"

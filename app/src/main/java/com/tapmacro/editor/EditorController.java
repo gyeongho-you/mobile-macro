@@ -1,28 +1,38 @@
 package com.tapmacro.editor;
 
 import android.content.Context;
+import android.content.Intent;
 import android.view.ContextThemeWrapper;
+import android.view.Gravity;
+import android.view.Menu;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.ImageView;
+import android.widget.PopupMenu;
+import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.content.ContextCompat;
+
+import com.tapmacro.DefaultsActivity;
 import com.tapmacro.DefaultsStore;
 import com.tapmacro.MacroDialogs;
 import com.tapmacro.MacroStore;
 import com.tapmacro.R;
 import com.tapmacro.RunPrefs;
 import com.tapmacro.ScreenInfo;
+import com.tapmacro.editor.OverlayPrefs.ToolbarItem;
+import com.tapmacro.editor.OverlayPrefs.TouchMode;
 import com.tapmacro.engine.MacroRunner;
 import com.tapmacro.engine.RunOptions;
 import com.tapmacro.engine.ScreenProbe;
-import com.tapmacro.model.WaitCondition;
-import com.tapmacro.record.RecordConverter;
-import com.tapmacro.record.RecordedStroke;
-import android.view.View;
 import com.tapmacro.model.Macro;
 import com.tapmacro.model.Step;
 import com.tapmacro.model.StepSettings;
 import com.tapmacro.model.StepType;
+import com.tapmacro.model.WaitCondition;
+import com.tapmacro.record.RecordConverter;
+import com.tapmacro.record.RecordedStroke;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -32,11 +42,15 @@ import java.util.List;
  * 다른 앱 위에서 매크로를 편집한다. 접근성 서비스 안에 살아서 앱 화면을 닫아도 유지된다.
  *
  * 창 구성 (각각 따로 붙임):
- * - 마커 창: 화면 전체, 마커를 그리고 끌기·선택을 받는다. 실행 중·통과 모드에서는 터치를 받지 않는다.
- * - 툴바: [손잡이] [+탭] [+스와이프] [목록] [표시] [통과] [실행] [닫기]. 실행 중에는 숨기고 조작 막대만 남는다.
- * - 패널: 단계 상세 / 목록 / 표시 옵션.
+ * - 마커 창: 화면 전체에 마커를 그린다. 터치는 모드에 따라:
+ *   둘 다 누르기(기본) = 마커 창은 터치를 안 받고, 마커 자리마다 작은 터치 창(TouchTargets)을 둔다.
+ *   마커만 = 마커 창이 화면 전체 터치를 받는다. 화면만 = 아무 터치도 안 받는다.
+ * - 툴바: 꾸밀 수 있는 버튼들 + ▶ 실행 + ⋯ 메뉴(모든 기능). 투명하게 하면 눌리지 않고 작은 되돌리기 버튼만 남는다.
+ * - 고정 선택 툴: 목록에서 고정한 단계 옆에 ⚙ · ▶ 여기부터 · 🗑 · ✕.
+ * - 패널: 단계 상세 / 목록 / 표시 옵션 / 툴바 꾸미기.
  *
- * 수정할 때마다 자동 저장(1.5초 뒤), 닫을 때 바로 저장.
+ * 선택: 마커를 누르면 일반 선택(새 단계는 그 뒤에 끼움, 다시 누르면 설정). 목록에서 고정하면 그 단계만 옮길 수 있다.
+ * 수정할 때마다 자동 저장(1.5초 뒤), 닫을 때 바로 저장. 되돌리기 5단계.
  */
 public final class EditorController implements StepDetailPanel.Host, StepListPanel.Host, MarkerView.Callback {
 
@@ -59,30 +73,41 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     private final WindowManager wm;
     private final Runner runner;
     private final MacroStore store;
-    private final DefaultsStore.Snapshot defaults;
+    private final DefaultsStore defaultsStore;
     private final OverlayPrefs prefs;
     private final Macro macro;
 
     private final MarkerView markers;
     private final WindowManager.LayoutParams markerParams;
+    private final TouchTargets targets;
     private final OverlayBar toolbar;
-    private final ImageView passButton;
+    /** 툴바를 투명하게 했을 때 남는 작은 되돌리기 버튼 */
+    private final OverlayBar ghostHandle;
+    /** 고정 선택 툴 */
+    private final OverlayBar pinTools;
+    private final TextView pinLabel;
     private final StepDetailPanel detail;
     private final StepListPanel list;
     private final DisplayPanel display;
+    private final ToolbarCustomizePanel customize;
+    private final EditHistory history = new EditHistory();
 
     private int selected = -1;
-    private boolean passThrough;
+    private int pinned = -1;
+    private boolean hideMarkers;
+    private boolean ghost;
     private boolean running;
     private boolean open;
+    private boolean warnedTooMany;
+    /** 마커를 끄는 중 (고정 툴 잠깐 숨김) */
+    private boolean dragging;
 
     public EditorController(Context service, Runner runner) {
         this.themed = new ContextThemeWrapper(service, R.style.Theme_TapMacro);
         this.wm = (WindowManager) service.getSystemService(Context.WINDOW_SERVICE);
         this.runner = runner;
-        DefaultsStore defaultsStore = new DefaultsStore(service);
+        this.defaultsStore = new DefaultsStore(service);
         this.store = new MacroStore(service, defaultsStore);
-        this.defaults = defaultsStore.snapshot(); // 툴바가 떠 있는 동안은 이 값으로 새 단계를 만든다
         this.prefs = OverlayPrefs.load(service);
         this.macro = store.loadCurrent();
 
@@ -91,24 +116,34 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         markers.setScreenSize(screen.width, screen.height);
         markers.setSteps(macro.steps);
         markerParams = Overlays.fullScreen(screen.width, screen.height);
+        targets = new TouchTargets(themed, wm, markers);
 
-        toolbar = new OverlayBar(themed, wm, Overlays.dp(themed, 16), Overlays.dp(themed, 96));
-        toolbar.addButton(R.drawable.ic_tap, themed.getString(R.string.bar_add_tap), v -> addStep(StepType.TAP));
-        toolbar.addButton(R.drawable.ic_swipe, themed.getString(R.string.bar_add_swipe), v -> addStep(StepType.SWIPE));
-        toolbar.addButton(R.drawable.ic_wait, themed.getString(R.string.bar_add_wait), v -> addStep(StepType.WAIT_COLOR));
-        toolbar.addButton(R.drawable.ic_record, themed.getString(R.string.bar_record), v -> startRecording());
-        toolbar.addButton(R.drawable.ic_play, themed.getString(R.string.bar_run), v -> runAll());
-        toolbar.newRow(); // 9개를 한 줄에 두면 좁은 화면에서 잘림
-        toolbar.addButton(R.drawable.ic_list, themed.getString(R.string.bar_list), v -> toggleList());
-        toolbar.addButton(R.drawable.ic_eye, themed.getString(R.string.bar_display), v -> toggleDisplay());
-        passButton = toolbar.addButton(R.drawable.ic_pan, themed.getString(R.string.bar_pass), v -> setPassThrough(!passThrough));
-        toolbar.addButton(R.drawable.ic_save, themed.getString(R.string.bar_save), v -> saveToLibrary());
-        toolbar.addButton(R.drawable.ic_close, themed.getString(R.string.bar_close), v -> close());
+        toolbar = new OverlayBar(themed, wm, Overlays.dp(themed, 8), Overlays.dp(themed, 96));
+        toolbar.setButtonSizeDp(36);
+
+        ghostHandle = new OverlayBar(themed, wm, 0, 0);
+        ghostHandle.setButtonSizeDp(36);
+        ghostHandle.addButton(R.drawable.ic_opacity, themed.getString(R.string.ghost_restore), v -> setGhost(false));
+        ghostHandle.setRestingAlpha(0.7f);
+
+        pinTools = new OverlayBar(themed, wm, 0, 0);
+        pinTools.setButtonSizeDp(36);
+        pinLabel = pinTools.addText();
+        pinLabel.setVisibility(View.VISIBLE);
+        pinTools.addButton(R.drawable.ic_settings, themed.getString(R.string.pin_settings), v -> {
+            if (pinned >= 0) openDetail(pinned);
+        });
+        pinTools.addButton(R.drawable.ic_play, themed.getString(R.string.pin_run_from), v -> runFrom(pinned));
+        pinTools.addButton(R.drawable.ic_delete, themed.getString(R.string.delete), v -> deleteAt(pinned));
+        pinTools.addButton(R.drawable.ic_close, themed.getString(R.string.pin_release), v -> unpin());
 
         detail = new StepDetailPanel(themed, wm, this);
         list = new StepListPanel(themed, wm, this);
         display = new DisplayPanel(themed, wm, prefs, this::applyDisplay);
-        applyOpacity();
+        customize = new ToolbarCustomizePanel(themed, wm, prefs, this::buildToolbar);
+        history.reset(macro.steps);
+        buildToolbar();
+        markers.setAlpha(prefs.markerAlpha());
     }
 
     /** 닫힌 뒤 서비스에 알릴 것 */
@@ -123,22 +158,15 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         open = true;
         wm.addView(markers, markerParams);
         toolbar.show();
+        applyTouch();
     }
 
     /** 표시 옵션이 바뀌었을 때 */
     private void applyDisplay() {
         markers.relayout();
-        applyOpacity();
-    }
-
-    /** 툴바·마커·설정 창의 진하기 (창 단위 투명도) */
-    private void applyOpacity() {
-        toolbar.setRestingAlpha(prefs.barAlpha());
-        markerParams.alpha = prefs.barAlpha();
-        Overlays.setWindowAlpha(wm, markers, prefs.barAlpha());
-        detail.setPanelAlpha(prefs.panelAlpha());
-        list.setPanelAlpha(prefs.panelAlpha());
-        display.setPanelAlpha(prefs.panelAlpha());
+        markers.setAlpha(prefs.markerAlpha());
+        if (ghost) toolbar.setGhost(true, prefs.ghostAlpha());
+        applyTouch();
     }
 
     public boolean isOpen() {
@@ -159,10 +187,86 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         detail.hide();
         list.hide();
         display.hide();
+        customize.hide();
         toolbar.hide();
+        ghostHandle.hide();
+        pinTools.hide();
+        targets.hide();
         Overlays.remove(wm, markers);
         saveNow();
         if (onClosed != null) onClosed.run();
+    }
+
+    // ---- 터치 모드 ----
+
+    /** 스포이드가 화면을 찍는 중 (오버레이를 모두 숨김) */
+    private boolean capturing;
+
+    /** 지금 상태에 맞게 마커 창·작은 터치 창의 터치 여부를 정한다. 마커·모드·상태가 바뀔 때마다 부른다. */
+    private void applyTouch() {
+        boolean editable = open && !running && recording == null && !capturing && !hideMarkers;
+        TouchMode mode = prefs.touchMode;
+        boolean useTargets = editable && mode == TouchMode.BOTH;
+        int dropped = useTargets ? targets.update() : 0;
+        if (!useTargets) targets.hide();
+        if (dropped > 0 && !warnedTooMany) {
+            warnedTooMany = true;
+            Toast.makeText(themed, themed.getString(R.string.touch_too_many, TouchTargets.MAX), Toast.LENGTH_LONG).show();
+        } else if (dropped == 0) {
+            warnedTooMany = false;
+        }
+        boolean full = editable && mode == TouchMode.MARKERS;
+        Overlays.setTouchable(wm, markers, markerParams, full);
+        updatePinTools();
+    }
+
+    private void cycleTouchMode() {
+        prefs.touchMode = prefs.touchMode.next();
+        prefs.save(themed);
+        warnedTooMany = false;
+        applyTouch();
+        buildToolbar();
+        Toast.makeText(themed, touchModeName(prefs.touchMode), Toast.LENGTH_SHORT).show();
+    }
+
+    private void setTouchMode(TouchMode mode) {
+        prefs.touchMode = mode;
+        prefs.save(themed);
+        warnedTooMany = false;
+        applyTouch();
+        buildToolbar();
+    }
+
+    private int touchModeName(TouchMode m) {
+        return m == TouchMode.MARKERS ? R.string.touch_markers
+                : m == TouchMode.SCREEN ? R.string.touch_screen : R.string.touch_both;
+    }
+
+    private static int touchModeIcon(TouchMode m) {
+        return m == TouchMode.MARKERS ? R.drawable.ic_touch_markers
+                : m == TouchMode.SCREEN ? R.drawable.ic_pan : R.drawable.ic_touch_both;
+    }
+
+    private void setHideMarkers(boolean hide) {
+        hideMarkers = hide;
+        markers.setVisibility(hide ? View.INVISIBLE : View.VISIBLE);
+        applyTouch();
+        buildToolbar();
+        if (hide) Toast.makeText(themed, R.string.markers_hidden, Toast.LENGTH_SHORT).show();
+    }
+
+    /** 툴바 투명: 진하기를 낮추고 눌리지 않게. 작은 버튼으로 되돌린다. */
+    private void setGhost(boolean on) {
+        ghost = on;
+        toolbar.setGhost(on, prefs.ghostAlpha());
+        if (on) {
+            ghostHandle.params.x = toolbar.params.x;
+            ghostHandle.params.y = Math.max(0, toolbar.params.y - Overlays.dp(themed, 48));
+            ghostHandle.show();
+            Toast.makeText(themed, R.string.ghost_on, Toast.LENGTH_SHORT).show();
+        } else {
+            ghostHandle.hide();
+        }
     }
 
     // ---- 실행 상태 (서비스가 알려줌) ----
@@ -177,13 +281,15 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             detail.hide();
             list.hide();
             display.hide();
+            customize.hide();
             toolbar.hide(); // 실행 중에는 조작 막대(일시정지·정지)만
-            Overlays.setTouchable(wm, markers, markerParams, false);
+            ghostHandle.hide();
         } else {
             toolbar.show();
-            Overlays.setTouchable(wm, markers, markerParams, !passThrough);
+            if (ghost) ghostHandle.show();
         }
         markers.setRunning(running);
+        applyTouch();
     }
 
     public void onGesture(int stepIndex) {
@@ -201,9 +307,159 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         markers.relayout();
         if (list.isShown()) list.show();
         if (display.isShown()) display.show();
+        buildToolbar();
+        applyTouch();
     }
 
     // ---- 툴바 ----
+
+    /** 툴바 버튼을 설정대로 다시 만든다. 화면 폭을 넘으면 다음 줄로. */
+    private void buildToolbar() {
+        toolbar.clearButtons();
+        ScreenInfo screen = ScreenInfo.of(themed);
+        int btn = toolbar.buttonSizePx();
+        int perRow = Math.max(4, (screen.width - Overlays.dp(themed, 40)) / btn);
+        int inRow = 0;
+        List<ToolbarItem> items = new ArrayList<>(prefs.toolbar);
+        for (ToolbarItem t : items) {
+            if (inRow >= perRow) {
+                toolbar.newRow();
+                inRow = 0;
+            }
+            addToolbarButton(t);
+            inRow++;
+        }
+        if (inRow + 2 > perRow) {
+            toolbar.newRow();
+            inRow = 0;
+        }
+        ImageView run = toolbar.addButton(R.drawable.ic_play, themed.getString(R.string.bar_run), v -> runAll());
+        run.setBackgroundResource(R.drawable.bg_overlay_active);
+        toolbar.addButton(R.drawable.ic_more, themed.getString(R.string.more), this::showMoreMenu);
+        // 일반 선택 표시: "3번 ✕" (누르면 선택 해제)
+        if (selected >= 0 && pinned < 0) {
+            TextView chip = toolbar.addText();
+            chip.setVisibility(View.VISIBLE);
+            chip.setText(themed.getString(R.string.selected_chip, selected + 1));
+            chip.setMinHeight(btn);
+            chip.setGravity(Gravity.CENTER);
+            chip.setBackgroundResource(R.drawable.bg_overlay_active);
+            chip.setContentDescription(themed.getString(R.string.selection_clear));
+            chip.setOnClickListener(v -> select(-1));
+        }
+    }
+
+    private void addToolbarButton(ToolbarItem t) {
+        String label = themed.getString(ToolbarCustomizePanel.label(t));
+        switch (t) {
+            case ADD_TAP:
+                toolbar.addButton(R.drawable.ic_tap, label, v -> addStep(StepType.TAP));
+                break;
+            case ADD_SWIPE:
+                toolbar.addButton(R.drawable.ic_swipe, label, v -> addStep(StepType.SWIPE));
+                break;
+            case ADD_WAIT:
+                toolbar.addButton(R.drawable.ic_wait, label, v -> addStep(StepType.WAIT_COLOR));
+                break;
+            case RECORD: {
+                toolbar.addDivider();
+                ImageView b = toolbar.addButton(R.drawable.ic_record, label, v -> startRecording());
+                // 추가 버튼과 헷갈리지 않게 빨간 녹화 점
+                b.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFF5252));
+                toolbar.addDivider();
+                break;
+            }
+            case UNDO: {
+                ImageView b = toolbar.addButton(R.drawable.ic_undo, label, v -> undo());
+                b.setAlpha(history.canUndo() ? 1f : 0.35f);
+                break;
+            }
+            case REDO: {
+                ImageView b = toolbar.addButton(R.drawable.ic_redo, label, v -> redo());
+                b.setAlpha(history.canRedo() ? 1f : 0.35f);
+                break;
+            }
+            case DELETE:
+                toolbar.addButton(R.drawable.ic_backspace, label, v -> deleteSelectedOrLast());
+                break;
+            case TOUCH_MODE:
+                toolbar.addButton(touchModeIcon(prefs.touchMode),
+                        label + ": " + themed.getString(touchModeName(prefs.touchMode)), v -> cycleTouchMode());
+                break;
+            case GHOST:
+                toolbar.addButton(R.drawable.ic_opacity, label, v -> setGhost(true));
+                break;
+            case HIDE_MARKERS: {
+                ImageView b = toolbar.addButton(R.drawable.ic_visibility_off, label, v -> setHideMarkers(!hideMarkers));
+                toolbar.setActive(b, hideMarkers);
+                break;
+            }
+            case LIST:
+                toolbar.addButton(R.drawable.ic_list, label, v -> toggleList());
+                break;
+            case DISPLAY:
+                toolbar.addButton(R.drawable.ic_eye, label, v -> toggleDisplay());
+                break;
+            case SAVE:
+                toolbar.addButton(R.drawable.ic_save, label, v -> saveToLibrary());
+                break;
+            case DEFAULTS:
+                toolbar.addButton(R.drawable.ic_tune, label, v -> openDefaults());
+                break;
+            case CLEAR_ALL:
+                toolbar.addButton(R.drawable.ic_clear_all, label, v -> confirmClearAll());
+                break;
+            case CLOSE:
+                toolbar.addButton(R.drawable.ic_close, label, v -> close());
+                break;
+        }
+    }
+
+    /** ⋯ 메뉴: 툴바에서 뺀 것까지 모든 기능 */
+    private void showMoreMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(themed, anchor, Gravity.END);
+        Menu m = menu.getMenu();
+        m.add(0, 1, 0, R.string.bar_list);
+        Menu touch = m.addSubMenu(0, 2, 0, themed.getString(R.string.bar_touch_mode) + ": "
+                + themed.getString(touchModeName(prefs.touchMode)));
+        touch.add(1, 21, 0, R.string.touch_both).setChecked(prefs.touchMode == TouchMode.BOTH);
+        touch.add(1, 22, 0, R.string.touch_markers).setChecked(prefs.touchMode == TouchMode.MARKERS);
+        touch.add(1, 23, 0, R.string.touch_screen).setChecked(prefs.touchMode == TouchMode.SCREEN);
+        touch.setGroupCheckable(1, true, true);
+        m.add(0, 3, 0, R.string.bar_hide_markers).setCheckable(true).setChecked(hideMarkers);
+        m.add(0, 4, 0, R.string.bar_ghost);
+        m.add(0, 5, 0, R.string.bar_undo).setEnabled(history.canUndo());
+        m.add(0, 6, 0, R.string.bar_redo).setEnabled(history.canRedo());
+        if (selected >= 0) m.add(0, 7, 0, themed.getString(R.string.run_from_n, selected + 1));
+        m.add(0, 8, 0, R.string.bar_display);
+        m.add(0, 9, 0, R.string.bar_save);
+        m.add(0, 10, 0, R.string.bar_defaults);
+        m.add(0, 11, 0, R.string.customize_title);
+        m.add(0, 12, 0, R.string.bar_clear_all);
+        m.add(0, 13, 0, R.string.bar_close);
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1: toggleList(); break;
+                case 21: setTouchMode(TouchMode.BOTH); break;
+                case 22: setTouchMode(TouchMode.MARKERS); break;
+                case 23: setTouchMode(TouchMode.SCREEN); break;
+                case 3: setHideMarkers(!hideMarkers); break;
+                case 4: setGhost(true); break;
+                case 5: undo(); break;
+                case 6: redo(); break;
+                case 7: runFrom(selected); break;
+                case 8: toggleDisplay(); break;
+                case 9: saveToLibrary(); break;
+                case 10: openDefaults(); break;
+                case 11: list.hide(); display.hide(); customize.show(); break;
+                case 12: confirmClearAll(); break;
+                case 13: close(); break;
+                default: return false;
+            }
+            return true;
+        });
+        menu.show();
+    }
 
     /** 단계를 n개 더 넣을 수 있는지. 안 되면 알리고 false. */
     private boolean roomFor(int n) {
@@ -212,26 +468,24 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         return false;
     }
 
+    /** 새 단계에 쓸 기본값 (기본 설정을 바꾸면 바로 반영) */
+    private DefaultsStore.Snapshot defaults() {
+        return defaultsStore.snapshot();
+    }
+
     private void addStep(StepType type) {
         if (!roomFor(1)) return;
         ScreenInfo screen = ScreenInfo.of(themed);
+        // 새 마커는 항상 화면 가운데
         float cx = screen.width / 2f, cy = screen.height / 2f;
-        // 같은 자리에 계속 쌓이지 않게, 선택한 단계 옆에 놓는다
-        if (selected >= 0 && selected < macro.steps.size()) {
-            Step s = macro.steps.get(selected);
-            float off = Overlays.dp(themed, 48);
-            cx = Math.min(screen.width - 1, s.x1 + off);
-            cy = Math.min(screen.height - 1, s.y1 + off);
-        }
         if (type == StepType.WAIT_COLOR) {
             // 색 대기는 스포이드로 위치와 색을 한 번에 고른 뒤 만든다
-            final float fx = cx, fy = cy;
             eyedropper(cx, cy, new EyedropperSession.Result() {
                 @Override
                 public void picked(int x, int y, int rgb) {
                     WaitCondition c = new WaitCondition();
                     c.color = rgb;
-                    insertStep(Step.waitColor(x, y, defaults.forNewStep(StepType.TAP), c));
+                    insertStep(Step.waitColor(x, y, defaults().forNewStep(StepType.TAP), c));
                     Toast.makeText(themed, themed.getString(R.string.wait_added, rgb, x, y), Toast.LENGTH_SHORT).show();
                 }
 
@@ -243,7 +497,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
                 @Override
                 public void unavailable() {
                     // Android 10 이하: 가운데에 만들고 색은 직접 입력
-                    insertStep(Step.waitColor(fx, fy, defaults.forNewStep(StepType.TAP), new WaitCondition()));
+                    insertStep(Step.waitColor(cx, cy, defaults().forNewStep(StepType.TAP), new WaitCondition()));
                 }
             });
             return;
@@ -252,21 +506,138 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         if (type == StepType.SWIPE) {
             float len = Math.min(screen.width, screen.height) * 0.25f;
             float endY = cy - len >= 0 ? cy - len : Math.min(screen.height - 1, cy + len);
-            step = Step.swipe(cx, cy, cx, endY, defaults.forNewStep(StepType.SWIPE));
+            step = Step.swipe(cx, cy, cx, endY, defaults().forNewStep(StepType.SWIPE));
         } else {
-            step = Step.tap(cx, cy, defaults.forNewStep(StepType.TAP));
+            step = Step.tap(cx, cy, defaults().forNewStep(StepType.TAP));
         }
         insertStep(step);
     }
 
-    /** 선택한 단계 다음에(없으면 끝에) 끼워 넣고 선택 */
+    /** 선택한 단계 다음에(없으면 끝에) 끼워 넣고 선택을 옮긴다 (고정 선택이면 고정도 옮김) */
     private void insertStep(Step step) {
         if (!roomFor(1)) return;
         int at = selected >= 0 && selected < macro.steps.size() ? selected + 1 : macro.steps.size();
         macro.steps.add(at, step);
-        if (passThrough) setPassThrough(false); // 새 마커를 바로 끌 수 있게
+        if (pinned >= 0) pinned = at;
+        markers.setPinned(pinned);
         select(at);
         onStepsChanged();
+    }
+
+    /** ⌫: 선택한 단계를 지우고 그 앞 단계를 선택 (없으면 마지막 단계를 지움) */
+    private void deleteSelectedOrLast() {
+        if (macro.steps.isEmpty()) return;
+        deleteAt(selected >= 0 && selected < macro.steps.size() ? selected : macro.steps.size() - 1);
+    }
+
+    private void deleteAt(int index) {
+        if (index < 0 || index >= macro.steps.size()) return;
+        boolean wasSelected = index == selected;
+        boolean wasPinned = index == pinned;
+        macro.steps.remove(index);
+        int prev = Math.min(index - 1, macro.steps.size() - 1);
+        if (wasPinned) pinned = prev;
+        else if (pinned > index) pinned--;
+        if (wasSelected || wasPinned) selected = prev;
+        else if (selected > index) selected--;
+        markers.setPinned(pinned);
+        markers.setSelected(selected);
+        onStepsChanged();
+        buildToolbar();
+        Toast.makeText(themed, themed.getString(R.string.deleted_n, index + 1), Toast.LENGTH_SHORT).show();
+    }
+
+    private void confirmClearAll() {
+        if (macro.steps.isEmpty()) return;
+        MacroDialogs.confirm(themed, true, themed.getString(R.string.clear_all_title),
+                themed.getString(R.string.clear_all_msg, macro.steps.size()), R.string.bar_clear_all, () -> {
+                    if (!open) return;
+                    macro.steps.clear();
+                    selected = pinned = -1;
+                    markers.setPinned(-1);
+                    markers.setSelected(-1);
+                    onStepsChanged();
+                    buildToolbar();
+                });
+    }
+
+    private void undo() {
+        restore(history.undo());
+    }
+
+    private void redo() {
+        restore(history.redo());
+    }
+
+    private void restore(List<Step> steps) {
+        if (steps == null) return;
+        macro.steps.clear();
+        macro.steps.addAll(steps);
+        pinned = -1;
+        markers.setPinned(-1);
+        if (selected >= macro.steps.size()) selected = macro.steps.size() - 1;
+        markers.setSelected(selected);
+        markers.setSteps(macro.steps);
+        if (list.isShown()) list.refresh();
+        detail.hide();
+        stampScreen();
+        store.requestSave(macro);
+        applyTouch();
+        buildToolbar();
+    }
+
+    private void openDefaults() {
+        Intent i = new Intent(themed, DefaultsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        themed.startActivity(i);
+    }
+
+    // ---- 고정 선택 ----
+
+    @Override
+    public void pin(int index) {
+        if (index < 0 || index >= macro.steps.size()) return;
+        pinned = index;
+        selected = index;
+        markers.setPinned(index);
+        markers.setSelected(index);
+        list.hide();
+        applyTouch();
+        buildToolbar();
+    }
+
+    @Override
+    public int pinned() {
+        return pinned;
+    }
+
+    private void unpin() {
+        pinned = -1;
+        markers.setPinned(-1);
+        applyTouch();
+        buildToolbar();
+    }
+
+    /** 고정 선택 툴을 고정한 마커 옆(아래, 자리가 없으면 위)에 놓는다 */
+    private void updatePinTools() {
+        boolean show = open && pinned >= 0 && pinned < macro.steps.size() && !running && recording == null
+                && !capturing && !hideMarkers && !dragging;
+        if (!show) {
+            pinTools.hide();
+            return;
+        }
+        Step s = macro.steps.get(pinned);
+        pinLabel.setText(themed.getString(R.string.pin_label, pinned + 1));
+        pinTools.view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int w = pinTools.view.getMeasuredWidth(), h = pinTools.view.getMeasuredHeight();
+        ScreenInfo screen = ScreenInfo.of(themed);
+        int gap = Math.round(markers.touchRadius()) + Overlays.dp(themed, 8);
+        int x = Math.round(s.x1) - w / 2;
+        int y = Math.round(s.y1) + gap;
+        if (y + h > screen.height) y = Math.round(s.y1) - gap - h;
+        pinTools.params.x = Math.max(0, Math.min(screen.width - w, x));
+        pinTools.params.y = Math.max(0, Math.min(screen.height - h, y));
+        if (pinTools.isShown()) wm.updateViewLayout(pinTools.view, pinTools.params);
+        else pinTools.show();
     }
 
     // ---- 녹화 ----
@@ -280,9 +651,10 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         detail.hide();
         list.hide();
         display.hide();
+        customize.hide();
         toolbar.hide();
+        ghostHandle.hide();
         markers.setVisibility(View.INVISIBLE);
-        Overlays.setTouchable(wm, markers, markerParams, false);
         recording = new RecordSession(themed, wm, prefs.recordPassThrough, new RecordSession.Host() {
             @Override
             public void replay(List<float[]> points, long durationMs, Runnable done) {
@@ -292,12 +664,14 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             @Override
             public void onRecordingFinished(List<RecordedStroke> strokes, long startedAt) {
                 recording = null;
+                DefaultsStore.Snapshot d = defaults();
                 List<Step> added = RecordConverter.convert(strokes, startedAt,
                         Overlays.dp(themed, prefs.recordTapSlopDp),
-                        defaults.forNewStep(StepType.TAP), defaults.forNewStep(StepType.SWIPE));
-                markers.setVisibility(View.VISIBLE);
-                Overlays.setTouchable(wm, markers, markerParams, !passThrough);
+                        d.forNewStep(StepType.TAP), d.forNewStep(StepType.SWIPE));
+                if (!hideMarkers) markers.setVisibility(View.VISIBLE);
                 toolbar.show();
+                if (ghost) ghostHandle.show();
+                applyTouch();
                 if (added.isEmpty()) {
                     Toast.makeText(themed, R.string.record_nothing, Toast.LENGTH_SHORT).show();
                     return;
@@ -311,11 +685,16 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
                 }
                 int at = selected >= 0 ? selected + 1 : macro.steps.size();
                 macro.steps.addAll(at, added);
+                if (pinned >= 0) {
+                    pinned = at + added.size() - 1;
+                    markers.setPinned(pinned);
+                }
                 select(at + added.size() - 1);
                 onStepsChanged();
                 Toast.makeText(themed, themed.getString(R.string.record_added, added.size()), Toast.LENGTH_SHORT).show();
             }
         });
+        applyTouch();
         recording.start();
         Toast.makeText(themed, prefs.recordPassThrough ? R.string.record_started_pass : R.string.record_started_only,
                 Toast.LENGTH_LONG).show();
@@ -325,24 +704,31 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     @Override
     public void eyedropper(float x, float y, EyedropperSession.Result result) {
+        capturing = true;
         markers.setVisibility(View.INVISIBLE);
-        Overlays.setTouchable(wm, markers, markerParams, false);
+        applyTouch();
         toolbar.hide();
+        ghostHandle.hide();
         boolean listWasShown = list.isShown();
         boolean displayWasShown = display.isShown();
         list.hide();
         display.hide();
         Runnable restore = () -> {
+            capturing = false;
             if (!open) return;
-            markers.setVisibility(View.VISIBLE);
-            Overlays.setTouchable(wm, markers, markerParams, !passThrough && !running);
-            if (!running) toolbar.show();
+            if (!hideMarkers) markers.setVisibility(View.VISIBLE);
+            if (!running) {
+                toolbar.show();
+                if (ghost) ghostHandle.show();
+            }
             if (listWasShown) list.show();
             if (displayWasShown) display.show();
+            applyTouch();
         };
         // 창이 실제로 사라진 화면이 그려질 때까지 조금 기다린 뒤 찍는다
         markers.postDelayed(() -> runner.captureScreen(shot -> {
             if (!open) {
+                capturing = false;
                 if (shot != null) shot.recycle();
                 return;
             }
@@ -378,6 +764,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         if (list.isShown()) list.hide();
         else {
             display.hide();
+            customize.hide();
             list.show();
         }
     }
@@ -386,25 +773,25 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         if (display.isShown()) display.hide();
         else {
             list.hide();
+            customize.hide();
             display.show();
         }
     }
 
-    /** 통과 모드: 마커가 터치를 받지 않아 아래 앱을 그대로 조작할 수 있다. */
-    private void setPassThrough(boolean on) {
-        passThrough = on;
-        toolbar.setActive(passButton, on);
-        Overlays.setTouchable(wm, markers, markerParams, !on && !running);
-        if (on) Toast.makeText(themed, R.string.pass_on, Toast.LENGTH_SHORT).show();
+    private void runAll() {
+        runFrom(0);
     }
 
-    private void runAll() {
+    /** index번부터 실행 (반복할 때는 실행 설정대로 1번부터 다시) */
+    private void runFrom(int index) {
         if (macro.steps.isEmpty()) {
             Toast.makeText(themed, R.string.run_empty, Toast.LENGTH_SHORT).show();
             return;
         }
         saveNow();
-        runner.start(macro, RunPrefs.options(macro.run, macro.steps.size()));
+        RunOptions o = RunPrefs.options(macro.run, macro.steps.size());
+        if (index > 0 && index < macro.steps.size()) o.firstStart = index;
+        runner.start(macro, o);
     }
 
     /** 💾: 목록에 있는 매크로면 바로 저장, 새 매크로면 이름을 묻는다 */
@@ -447,29 +834,42 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     @Override
     public void onMarkerTap(int index) {
-        select(index == selected ? -1 : index);
+        // 선택한(또는 고정한) 마커를 다시 누르면 설정, 아니면 일반 선택
+        if (index == selected || index == pinned) openDetail(index);
+        else select(index);
     }
 
     @Override
     public void onMarkerLongPress(int index) {
-        select(index);
+        if (pinned < 0) select(index);
         openDetail(index);
     }
 
     @Override
     public void onMarkerMoved(int index) {
+        dragging = false;
         onStepsChanged();
     }
 
     @Override
+    public void onDragStart() {
+        dragging = true;
+        pinTools.hide();
+    }
+
+    @Override
     public void onMarkerTouch(boolean touching) {
-        // 마커를 잡고 있는 동안은 진하게
-        Overlays.setWindowAlpha(wm, markers, touching ? 1f : prefs.barAlpha());
+        // 잡고 있는 동안은 진하게
+        markers.setAlpha(touching ? 1f : prefs.markerAlpha());
+        if (!touching && dragging) {
+            dragging = false;
+            updatePinTools();
+        }
     }
 
     @Override
     public void onEmptyTap() {
-        if (selected >= 0) select(-1);
+        if (selected >= 0 && pinned < 0) select(-1);
     }
 
     // ---- 패널 Host ----
@@ -486,13 +886,16 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     @Override
     public void select(int index) {
+        if (pinned >= 0 && index != pinned && index >= 0) return; // 고정 중에는 바꾸지 않음
         selected = index;
         markers.setSelected(index);
+        applyTouch();
+        buildToolbar();
     }
 
     @Override
     public StepSettings defaultsFor(StepType type) {
-        return defaults.forNewStep(type);
+        return defaults().forNewStep(type);
     }
 
     @Override
@@ -508,17 +911,26 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     @Override
     public void onStepsChanged() {
         if (selected >= macro.steps.size()) selected = macro.steps.size() - 1;
+        if (pinned >= macro.steps.size()) pinned = -1;
         markers.setSelected(selected);
+        markers.setPinned(pinned);
         markers.setSteps(macro.steps);
         if (list.isShown()) list.refresh();
         stampScreen();
         store.requestSave(macro);
+        boolean couldUndo = history.canUndo(), couldRedo = history.canRedo();
+        history.record(macro.steps);
+        applyTouch();
+        if (couldUndo != history.canUndo() || couldRedo != history.canRedo()) buildToolbar();
     }
 
     @Override
     public void onReordered() {
+        pinned = -1; // 순서가 바뀌면 고정은 푼다 (번호가 달라짐)
+        markers.setPinned(-1);
         markers.setSelected(selected);
         onStepsChanged();
+        buildToolbar();
     }
 
     @Override
@@ -547,8 +959,13 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         for (int i : sorted) copies.add(macro.steps.get(i).duplicate());
         int at = sorted.get(sorted.size() - 1) + 1;
         macro.steps.addAll(at, copies);
-        select(at);
+        if (pinned >= 0) {
+            pinned = at;
+            markers.setPinned(pinned);
+        }
+        selected = at;
         onStepsChanged();
+        buildToolbar();
     }
 
     @Override
@@ -560,7 +977,15 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             if (i >= 0 && i < macro.steps.size()) macro.steps.remove(i);
         }
         selected = -1;
+        pinned = -1;
+        markers.setPinned(-1);
         onStepsChanged();
+        buildToolbar();
         Toast.makeText(themed, themed.getString(R.string.deleted, indices.size()), Toast.LENGTH_SHORT).show();
+    }
+
+    @SuppressWarnings("unused")
+    private int color(int res) {
+        return ContextCompat.getColor(themed, res);
     }
 }

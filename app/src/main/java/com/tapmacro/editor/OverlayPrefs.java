@@ -3,7 +3,10 @@ package com.tapmacro.editor;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-/** 마커 표시 옵션. 앱을 다시 켜도 유지된다. */
+import java.util.ArrayList;
+import java.util.List;
+
+/** 편집기 표시·툴바 옵션. 앱을 다시 켜도 유지된다. */
 public final class OverlayPrefs {
 
     /** 실행 중 마커 표시 */
@@ -14,6 +17,20 @@ public final class OverlayPrefs {
         CURRENT,
         /** 전체 보이고 지금 누르는 것만 강조 */
         ALL
+    }
+
+    /** 편집 중 무엇이 터치를 받는지 */
+    public enum TouchMode {
+        /** 마커와 그 밖의 화면 모두 (기본): 마커 자리에만 작은 터치 창을 둔다 */
+        BOTH,
+        /** 마커만: 화면 전체가 막히고 마커만 잡힌다 */
+        MARKERS,
+        /** 화면만: 마커는 보이기만 하고 아래 앱을 조작한다 */
+        SCREEN;
+
+        TouchMode next() {
+            return values()[(ordinal() + 1) % values().length];
+        }
     }
 
     private static final String PREFS = "overlay";
@@ -27,18 +44,22 @@ public final class OverlayPrefs {
     public boolean recordPassThrough = true;
     /** 녹화: 이 거리(dp)보다 적게 움직이면 탭, 많으면 스와이프 */
     public int recordTapSlopDp = 12;
-    /** 툴바·마커·실행 중 조작 막대 진하기 (%). 끌거나 누르는 동안은 100%. */
-    public int barOpacity = 60;
-    /** 설정 창(상세·목록·표시 옵션) 진하기 (%) */
-    public int panelOpacity = 85;
-    public static final int MIN_OPACITY = 30;
+    public TouchMode touchMode = TouchMode.BOTH;
+    /** 마커 진하기 (%). 잡고 있는 동안은 100%. */
+    public int markerOpacity = 80;
+    public static final int MIN_MARKER_OPACITY = 20;
+    /** 툴바를 투명하게 했을 때의 진하기 (%). 0이면 안 보임. 투명할 때는 눌리지 않는다. */
+    public int ghostOpacity = 25;
+    public static final int MAX_GHOST_OPACITY = 60;
+    /** 툴바에 보일 버튼 (순서대로). ▶ 실행과 ⋯ 메뉴는 항상 맨 뒤에 붙는다. */
+    public List<ToolbarItem> toolbar = ToolbarItem.defaults();
 
-    public float barAlpha() {
-        return barOpacity / 100f;
+    public float markerAlpha() {
+        return markerOpacity / 100f;
     }
 
-    public float panelAlpha() {
-        return panelOpacity / 100f;
+    public float ghostAlpha() {
+        return ghostOpacity / 100f;
     }
 
     public static OverlayPrefs load(Context context) {
@@ -49,13 +70,20 @@ public final class OverlayPrefs {
         o.nearSelectedOnly = p.getBoolean("nearSelectedOnly", o.nearSelectedOnly);
         o.recordPassThrough = p.getBoolean("recordPassThrough", o.recordPassThrough);
         o.recordTapSlopDp = Math.max(2, Math.min(64, p.getInt("recordTapSlopDp", o.recordTapSlopDp)));
-        o.barOpacity = clampOpacity(p.getInt("barOpacity", o.barOpacity));
-        o.panelOpacity = clampOpacity(p.getInt("panelOpacity", o.panelOpacity));
+        o.markerOpacity = clampMarker(p.getInt("markerOpacity", o.markerOpacity));
+        o.ghostOpacity = clampGhost(p.getInt("ghostOpacity", o.ghostOpacity));
         try {
             o.runDisplay = RunDisplay.valueOf(p.getString("runDisplay", o.runDisplay.name()));
         } catch (IllegalArgumentException ignored) {
             // 기본값 유지
         }
+        try {
+            o.touchMode = TouchMode.valueOf(p.getString("touchMode", o.touchMode.name()));
+        } catch (IllegalArgumentException ignored) {
+            // 기본값 유지
+        }
+        String bar = p.getString("toolbar", null);
+        if (bar != null) o.toolbar = ToolbarItem.parse(bar);
         return o;
     }
 
@@ -67,12 +95,61 @@ public final class OverlayPrefs {
                 .putString("runDisplay", runDisplay.name())
                 .putBoolean("recordPassThrough", recordPassThrough)
                 .putInt("recordTapSlopDp", recordTapSlopDp)
-                .putInt("barOpacity", barOpacity)
-                .putInt("panelOpacity", panelOpacity)
+                .putString("touchMode", touchMode.name())
+                .putInt("markerOpacity", markerOpacity)
+                .putInt("ghostOpacity", ghostOpacity)
+                .putString("toolbar", ToolbarItem.join(toolbar))
                 .apply();
     }
 
-    static int clampOpacity(int v) {
-        return Math.max(MIN_OPACITY, Math.min(100, v));
+    static int clampMarker(int v) {
+        return Math.max(MIN_MARKER_OPACITY, Math.min(100, v));
+    }
+
+    static int clampGhost(int v) {
+        return Math.max(0, Math.min(MAX_GHOST_OPACITY, v));
+    }
+
+    /** 툴바에 넣을 수 있는 버튼. 이름(문자열)으로 저장한다. */
+    public enum ToolbarItem {
+        ADD_TAP, ADD_SWIPE, ADD_WAIT, RECORD, UNDO, REDO, DELETE, TOUCH_MODE, GHOST,
+        HIDE_MARKERS, LIST, DISPLAY, SAVE, DEFAULTS, CLEAR_ALL, CLOSE;
+
+        /** 기본 툴바 */
+        static List<ToolbarItem> defaults() {
+            List<ToolbarItem> l = new ArrayList<>();
+            l.add(ADD_TAP);
+            l.add(ADD_SWIPE);
+            l.add(ADD_WAIT);
+            l.add(RECORD);
+            l.add(UNDO);
+            l.add(DELETE);
+            l.add(TOUCH_MODE);
+            l.add(GHOST);
+            return l;
+        }
+
+        static List<ToolbarItem> parse(String s) {
+            List<ToolbarItem> l = new ArrayList<>();
+            if (s.isEmpty()) return l;
+            for (String part : s.split(",")) {
+                try {
+                    ToolbarItem t = valueOf(part.trim());
+                    if (!l.contains(t)) l.add(t);
+                } catch (IllegalArgumentException ignored) {
+                    // 예전 버전·잘못된 이름은 건너뜀
+                }
+            }
+            return l;
+        }
+
+        static String join(List<ToolbarItem> items) {
+            StringBuilder sb = new StringBuilder();
+            for (ToolbarItem t : items) {
+                if (sb.length() > 0) sb.append(',');
+                sb.append(t.name());
+            }
+            return sb.toString();
+        }
     }
 }

@@ -76,23 +76,23 @@ final class DisplayPanel {
             prefs.save(context);
         });
 
-        // 진하기 (툴바·마커 / 설정 창)
+        // 진하기 (마커 / 투명하게 한 툴바)
         Slider barOp = content.findViewById(R.id.sliderBarOpacity);
         Slider panelOp = content.findViewById(R.id.sliderPanelOpacity);
         TextView barOpText = content.findViewById(R.id.txtBarOpacity);
         TextView panelOpText = content.findViewById(R.id.txtPanelOpacity);
-        barOp.setValue(Math.round(prefs.barOpacity / 5f) * 5);
-        panelOp.setValue(Math.round(prefs.panelOpacity / 5f) * 5);
-        barOpText.setText(context.getString(R.string.opacity_bar, prefs.barOpacity));
-        panelOpText.setText(context.getString(R.string.opacity_panel, prefs.panelOpacity));
+        barOp.setValue(Math.round(prefs.markerOpacity / 5f) * 5);
+        panelOp.setValue(Math.round(prefs.ghostOpacity / 5f) * 5);
+        barOpText.setText(context.getString(R.string.opacity_marker, prefs.markerOpacity));
+        panelOpText.setText(context.getString(R.string.opacity_ghost, prefs.ghostOpacity));
         barOp.addOnChangeListener((s, value, fromUser) -> {
-            prefs.barOpacity = OverlayPrefs.clampOpacity(Math.round(value));
-            barOpText.setText(context.getString(R.string.opacity_bar, prefs.barOpacity));
+            prefs.markerOpacity = OverlayPrefs.clampMarker(Math.round(value));
+            barOpText.setText(context.getString(R.string.opacity_marker, prefs.markerOpacity));
             onChanged.run();
         });
         panelOp.addOnChangeListener((s, value, fromUser) -> {
-            prefs.panelOpacity = OverlayPrefs.clampOpacity(Math.round(value));
-            panelOpText.setText(context.getString(R.string.opacity_panel, prefs.panelOpacity));
+            prefs.ghostOpacity = OverlayPrefs.clampGhost(Math.round(value));
+            panelOpText.setText(context.getString(R.string.opacity_ghost, prefs.ghostOpacity));
             onChanged.run();
         });
         // 끌기가 끝났을 때만 저장 (끄는 동안 파일을 계속 쓰지 않게)
@@ -113,15 +113,6 @@ final class DisplayPanel {
         params.gravity = Gravity.CENTER;
     }
 
-    private float panelAlpha = 1f;
-
-    /** 설정 창 진하기 (표시 옵션) */
-    void setPanelAlpha(float alpha) {
-        panelAlpha = alpha;
-        params.alpha = alpha;
-        frame.setRestingAlpha(alpha);
-    }
-
     boolean isShown() {
         return frame.isAttachedToWindow();
     }
@@ -129,7 +120,6 @@ final class DisplayPanel {
     void show() {
         ScreenInfo screen = ScreenInfo.of(context);
         params.width = Math.min(Math.round(screen.width * 0.92f), Overlays.dp(context, 400));
-        params.alpha = panelAlpha;
         if (frame.isAttachedToWindow()) wm.updateViewLayout(frame, params);
         else wm.addView(frame, params);
     }

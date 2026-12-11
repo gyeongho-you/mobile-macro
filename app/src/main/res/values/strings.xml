@@ -246,9 +246,9 @@
     <string name="run_end_stop">멈추기</string>
     <string name="run_end_repeat">1번부터 다시</string>
     <string name="run_repeat_inf">무제한</string>
-    <string name="opacity_bar">툴바·마커 진하기: %1$d%%</string>
-    <string name="opacity_panel">설정 창 진하기: %1$d%%</string>
-    <string name="opacity_help">30%까지 낮출 수 있어요. 끌거나 누르고 있는 동안에는 진하게 보여요.</string>
+    <string name="opacity_marker">마커 진하기: %1$d%%</string>
+    <string name="opacity_ghost">투명하게 한 툴바 진하기: %1$d%%</string>
+    <string name="opacity_help">마커는 잡고 있는 동안 진하게 보여요. 툴바를 투명하게 하면 툴바는 눌리지 않아요.</string>
     <string name="run_progress">%1$d/%2$d 단계</string>
     <string name="run_progress_loop">%1$d/%2$d 단계 · 반복 %3$d/%4$d</string>
     <string name="run_progress_loop_inf">%1$d/%2$d 단계 · 반복 %3$d/∞</string>
@@ -258,4 +258,37 @@
     <string name="perf_section">=== 성능 기록 ===</string>
     <string name="log_section">=== 실행 로그 ===</string>
     <string name="help_title">도움말</string>
+    <!-- 편집기 개편 -->
+    <string name="bar_undo">되돌리기</string>
+    <string name="bar_redo">다시 하기</string>
+    <string name="bar_delete">지우기 (선택한 것, 없으면 마지막)</string>
+    <string name="bar_touch_mode">터치 모드</string>
+    <string name="bar_ghost">툴바 투명하게</string>
+    <string name="bar_hide_markers">마커 숨기기</string>
+    <string name="bar_defaults">새 단계 기본값</string>
+    <string name="bar_clear_all">전체 삭제</string>
+    <string name="touch_both">둘 다 누르기 (마커·화면)</string>
+    <string name="touch_markers">마커만 누르기</string>
+    <string name="touch_screen">화면만 누르기</string>
+    <string name="touch_too_many">마커가 %1$d개를 넘어, 선택한 마커(없으면 화면 가운데)에 가까운 %1$d개만 바로 누를 수 있어요.</string>
+    <string name="markers_hidden">마커를 숨겼어요. 숨긴 마커는 눌리지 않아요.</string>
+    <string name="ghost_on">툴바를 투명하게 했어요. 작은 버튼을 누르면 돌아와요.</string>
+    <string name="ghost_restore">툴바 다시 보이기</string>
+    <string name="pin_this">고정 선택</string>
+    <string name="pin_label">%1$d번 고정</string>
+    <string name="pin_settings">설정</string>
+    <string name="pin_run_from">여기부터 실행</string>
+    <string name="pin_release">고정 풀기</string>
+    <string name="run_from_n">%1$d번부터 실행</string>
+    <string name="selected_chip">%1$d번 ✕</string>
+    <string name="selection_clear">선택 해제</string>
+    <string name="deleted_n">%1$d번을 지웠어요.</string>
+    <string name="clear_all_title">전체 삭제</string>
+    <string name="clear_all_msg">단계 %1$d개를 모두 지울까요? 되돌리기로 살릴 수 있어요.</string>
+    <string name="customize_title">툴바 꾸미기</string>
+    <string name="customize_desc">켜고 끄고, 손잡이를 끌어 순서를 바꿔요. ▶ 실행과 ⋯ 메뉴는 항상 있고, 뺀 기능도 ⋯ 메뉴에 남아요.</string>
+    <string name="customize_reset">기본으로</string>
+    <string name="step_type">종류</string>
+    <string name="defaults_button">기본 설정</string>
+    <string name="control_bar_covers">막대 밑에 매크로가 누르는 점이 있어서 옮겼어요.</string>
 </resources>

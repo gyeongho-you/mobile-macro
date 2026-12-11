@@ -224,6 +224,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
         runLoop = 1;
         runLoopCount = options.loopCount;
         dimWhileRunning = macro.run != null && macro.run.dimScreen;
+        if (overlay != null) overlay.setAvoidPoints(BarPlacer.points(macro.steps, options.start, options.end));
         // Android 10 이하에서 색 대기가 있으면 먼저 화면 캡처 동의를 받는다
         if (Build.VERSION.SDK_INT < 30 && hasWaitStep(macro, options) && ProjectionProbe.active() == null) {
             pendingMacro = macro;

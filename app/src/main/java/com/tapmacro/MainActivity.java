@@ -92,6 +92,7 @@ public class MainActivity extends AppCompatActivity {
         setupRunSettings();
         setupBattery();
         findViewById(R.id.btnLog).setOnClickListener(v -> startActivity(new Intent(this, LogActivity.class)));
+        findViewById(R.id.btnDefaults).setOnClickListener(v -> startActivity(new Intent(this, DefaultsActivity.class)));
 
         if (savedInstanceState == null) onAppStart();
     }

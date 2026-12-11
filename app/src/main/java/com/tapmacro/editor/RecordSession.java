@@ -31,6 +31,9 @@ import java.util.List;
  */
 final class RecordSession {
 
+    /** 터치 통과로 바꾼 뒤 제스처를 다시 보내기까지 기다리는 시간 */
+    private static final long REPLAY_DELAY_MS = 120;
+
     interface Host {
         /** 점들을 이은 경로로 제스처를 보낸다. 끝나면(완료·취소·실패) done. */
         void replay(List<float[]> points, long durationMs, Runnable done);
@@ -110,11 +113,19 @@ final class RecordSession {
         replaying = true;
         Overlays.setTouchable(wm, capture, captureParams, false);
         List<float[]> path = PathSimplifier.simplify(s.points, Overlays.dp(context, 2));
-        host.replay(path, Math.min(s.durationMs(), 60_000), () -> {
+        // 창 플래그 변경은 시스템에 비동기로 반영된다. 바로 보내면 다시 보낸 제스처가 아직 이 창으로 들어와
+        // 앱에 닿지 않는다 (기기에서 "녹화 중 터치가 안 됨"). 반영될 시간을 조금 준 뒤 보낸다.
+        capture.postDelayed(() -> {
+            if (!active) {
+                replaying = false;
+                return;
+            }
+            host.replay(path, Math.min(s.durationMs(), 60_000), () -> {
             s.releasedAt = SystemClock.uptimeMillis();
             replaying = false;
             if (active) Overlays.setTouchable(wm, capture, captureParams, true);
-        });
+            });
+        }, REPLAY_DELAY_MS);
     }
 
     /** 터치를 받는 투명 화면. 기록한 위치에 작은 점과 번호를 보여 준다. */

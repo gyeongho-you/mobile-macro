@@ -42,6 +42,11 @@ final class StepListPanel {
 
         void select(int index);
 
+        /** 고정 선택: 이 단계만 고치고 옮길 수 있게 */
+        void pin(int index);
+
+        int pinned();
+
         void openDetail(int index);
 
         void openBulk(List<Integer> indices);
@@ -151,22 +156,12 @@ final class StepListPanel {
         return frame.isAttachedToWindow();
     }
 
-    private float panelAlpha = 1f;
-
-    /** 설정 창 진하기 (표시 옵션) */
-    void setPanelAlpha(float alpha) {
-        panelAlpha = alpha;
-        params.alpha = alpha;
-        frame.setRestingAlpha(alpha);
-    }
-
     void show() {
         ScreenInfo screen = ScreenInfo.of(context);
         params.width = Math.min(Math.round(screen.width * 0.96f), Overlays.dp(context, 480));
         params.height = Math.round(screen.height * 0.45f);
         params.y = Overlays.dp(context, 24);
         refresh();
-        params.alpha = panelAlpha;
         if (frame.isAttachedToWindow()) wm.updateViewLayout(frame, params);
         else wm.addView(frame, params);
     }
@@ -222,6 +217,7 @@ final class StepListPanel {
         final View root;
         final TextView number, title, detail;
         final MaterialCheckBox check;
+        final android.widget.ImageView pin;
 
         @SuppressLint("ClickableViewAccessibility")
         Holder(View v) {
@@ -231,6 +227,11 @@ final class StepListPanel {
             title = v.findViewById(R.id.rowTitle);
             detail = v.findViewById(R.id.rowDetail);
             check = v.findViewById(R.id.rowCheck);
+            pin = v.findViewById(R.id.rowPin);
+            pin.setOnClickListener(x -> {
+                int pos = getBindingAdapterPosition();
+                if (pos != RecyclerView.NO_POSITION) host.pin(pos);
+            });
             v.findViewById(R.id.rowHandle).setOnTouchListener((hv, e) -> {
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) touchHelper.startDrag(this);
                 return true;
@@ -273,6 +274,11 @@ final class StepListPanel {
                 detail.setText(context.getString(R.string.row_detail, pos, s.settings.repeatCount, s.settings.delayMs));
             }
             check.setVisibility(selecting ? View.VISIBLE : View.GONE);
+            pin.setVisibility(selecting ? View.GONE : View.VISIBLE);
+            boolean isPinned = position == host.pinned();
+            pin.setImageTintList(android.content.res.ColorStateList.valueOf(isPinned ? 0xFFF57C00
+                    : com.google.android.material.color.MaterialColors.getColor(pin,
+                    com.google.android.material.R.attr.colorOnSurfaceVariant)));
             check.setChecked(checked.contains(position));
             boolean highlighted = selecting ? checked.contains(position) : position == host.selected();
             root.setBackgroundResource(highlighted ? R.drawable.bg_row_selected : 0);
