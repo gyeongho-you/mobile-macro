@@ -422,6 +422,14 @@
                                 android:text="@string/verify_feature"
                                 android:textAppearance="?attr/textAppearanceTitleSmall" />
 
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_4"
+                                android:text="@string/verify_caution"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="?attr/colorError" />
+
                             <com.google.android.material.button.MaterialButtonToggleGroup
                                 android:id="@+id/verifyToggle"
                                 android:layout_width="match_parent"

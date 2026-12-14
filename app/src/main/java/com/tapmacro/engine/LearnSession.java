@@ -26,6 +26,13 @@ public class LearnSession {
     public final Map<String, Entry> entries = new LinkedHashMap<>();
     /** 학습 대상 단계 수 (탭·스와이프 중 뒤에 색 대기가 아닌 단계) */
     public int candidateSteps;
+    /**
+     * 건너뛴 횟수 (실행 로그용, 회차마다 셈): 다음 단계까지 너무 짧음 / 앞 찍기 중·시스템 제한 /
+     * 화면 읽기 실패 / 마커·실행 막대를 피하면 학습할 자리가 없음
+     */
+    public int skippedShortGap, skippedBusy, failed, noRoom;
+    /** 단계당 기록 장수 상한. 다수결은 이보다 훨씬 전에 정해지고, 무한 반복으로 끝없이 쌓이지 않게. */
+    public static final int MAX_SHOTS_PER_STEP = 50;
     /** 이 실행의 단계당 학습 점 수 */
     public int learnPixels = com.tapmacro.model.StepExpect.DEFAULT_LEARN_PIXELS;
     /** 이 실행의 매크로 전체 학습 범위 (null = 화면 전체) */
@@ -67,6 +74,13 @@ public class LearnSession {
             if (s.expect != null && s.expect.ready(limit, macroArea)) ready++;
         }
         return new int[]{newlyReady, ready};
+    }
+
+    /** 실행 로그용 한 줄 요약 */
+    public String summary() {
+        return "대상 " + candidateSteps + "단계 중 " + recordedSteps() + "단계 기록, " + shots() + "장"
+                + ", 건너뛴 횟수: 간격 짧음 " + skippedShortGap + ", 찍는 중·제한 " + skippedBusy
+                + ", 읽기 실패 " + failed + ", 자리 없음 " + noRoom;
     }
 
     public int shots() {

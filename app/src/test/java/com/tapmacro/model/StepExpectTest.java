@@ -92,10 +92,12 @@ public class StepExpectTest {
         for (ExpectPixel p : e.activeLearned(4, null)) assertTrue(p.x < 5);
         assertTrue(e.ready(4, null));
         assertEquals(4, e.checkable(4, null).size());
-        // 줄인 설정으로 학습을 적용하면 남는 점만 정리
+        // 줄인 설정으로 학습을 적용해도 안 쓰는 점은 지우지 않는다 (설정을 되돌리면 다시 쓰임)
         e.learn(Collections.singletonList(new int[]{1}), Collections.singletonList(new int[]{1}),
                 Collections.singletonList(new int[]{0}), 3, null);
-        assertEquals(3, e.learnedCount());
+        assertEquals(3, e.activeLearned(3, null).size());
+        assertEquals(4, e.learnedCount());
+        assertEquals(4, e.activeLearned(4, null).size());
     }
 
     @Test
@@ -110,10 +112,11 @@ public class StepExpectTest {
         // 이 단계만의 부분 범위가 매크로 범위보다 우선
         e.area = new LearnArea(400, 400, 600, 600);
         assertEquals(1, e.activeLearned(12, macroArea).size());
-        // 학습을 적용하면 범위 밖 학습 점은 정리
+        // 학습을 적용해도 범위 밖 학습 점은 남겨 둔다 (범위를 되돌리면 다시 쓰임)
         e.learn(Collections.singletonList(new int[]{500}), Collections.singletonList(new int[]{500}),
                 Collections.singletonList(new int[]{0}), 12, macroArea);
-        assertEquals(1, e.learnedCount());
+        assertEquals(4, e.learnedCount());
+        assertEquals(1, e.activeLearned(12, macroArea).size());
         assertEquals(1, e.manualCount());
     }
 

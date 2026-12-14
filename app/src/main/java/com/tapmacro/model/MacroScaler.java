@@ -26,6 +26,17 @@ public final class MacroScaler {
     }
 
     /** 좌표를 이 화면에 맞춘다. 만든 화면 크기를 모르면 아무것도 안 한다. */
+    /**
+     * 화면에 맞춘 뒤 부르는 정리: 학습한 색은 옛 화면에서 본 것이라 지우고, 검사 모드면 끈다.
+     * 직접 넣은 픽셀은 사용자가 고른 것이라 위치만 옮겨 남긴다.
+     */
+    public static void dropLearning(Macro m) {
+        for (Step s : m.steps) {
+            if (s.expect != null) s.expect.resetLearned();
+        }
+        if (m.run != null && m.run.verifyMode == RunSettings.VERIFY_CHECK) m.run.verifyMode = RunSettings.VERIFY_OFF;
+    }
+
     public static void fit(Macro m, int screenW, int screenH) {
         if (m.screenWidth <= 0 || m.screenHeight <= 0) return;
         int[] t = target(m, screenW, screenH);

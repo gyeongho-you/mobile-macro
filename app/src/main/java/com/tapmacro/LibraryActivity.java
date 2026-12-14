@@ -207,6 +207,7 @@ public class LibraryActivity extends AppCompatActivity {
             try {
                 String json = MacroFiles.readText(app, uri);
                 macro = MacroJson.fromJson(json, defaults.get(StepType.TAP), runDefaults);
+                MacroJson.stripLearning(macro); // 예전 버전이 내보낸 파일의 학습 데이터도 버림
                 String name = !macro.name.trim().isEmpty() ? macro.name.trim()
                         : !fileName.isEmpty() ? fileName : fallbackName;
                 if (name.length() > MacroDialogs.NAME_MAX) name = name.substring(0, MacroDialogs.NAME_MAX);
@@ -268,6 +269,7 @@ public class LibraryActivity extends AppCompatActivity {
                 .setMessage(getString(R.string.fit_message, m.screenWidth, m.screenHeight, t[0], t[1]))
                 .setPositiveButton(R.string.fit_yes, (d, w) -> {
                     MacroScaler.fit(m, screen.width, screen.height);
+                    MacroScaler.dropLearning(m);
                     then.run();
                 })
                 .setNegativeButton(R.string.fit_no, (d, w) -> then.run())

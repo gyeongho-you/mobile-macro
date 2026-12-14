@@ -146,15 +146,16 @@ final class ToolbarCustomizePanel {
         LinearLayout buttons = new LinearLayout(themed);
         buttons.setGravity(Gravity.END);
         buttons.setPadding(pad, Overlays.dp(themed, 8), pad, pad);
-        MaterialButton reset = new MaterialButton(themed, null, com.google.android.material.R.attr.borderlessButtonStyle);
-        reset.setText(R.string.customize_reset);
-        reset.setMaxLines(1);
-        reset.setOnClickListener(v -> fill(ToolbarItem.defaults()));
+        // 취소: 바꾼 것을 버리고 닫음 (다시 열면 저장된 상태로 채워짐), 완료: 지금 바꾼 것을 저장
+        MaterialButton cancel = new MaterialButton(themed, null, com.google.android.material.R.attr.borderlessButtonStyle);
+        cancel.setText(R.string.cancel);
+        cancel.setMaxLines(1);
+        cancel.setOnClickListener(v -> hide());
         MaterialButton done = new MaterialButton(themed);
         done.setText(R.string.done);
         done.setMaxLines(1);
         done.setOnClickListener(v -> apply());
-        buttons.addView(reset);
+        buttons.addView(cancel);
         buttons.addView(done);
         root.addView(buttons);
         frame.addView(root);

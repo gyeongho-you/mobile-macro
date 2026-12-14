@@ -282,7 +282,7 @@
     <string name="log_section">=== 실행 로그 ===</string>
     <string name="help_title">도움말</string>
     <string name="fit_title">화면 크기가 달라요</string>
-    <string name="fit_message">이 매크로는 %1$d×%2$d 화면에서 만들었고, 이 폰은 %3$d×%4$d예요.\n\n누르는 위치를 이 화면 크기에 맞게 늘리거나 줄일까요? 화면 비율이 다르면 앱 배치에 따라 조금 어긋날 수 있어요.</string>
+    <string name="fit_message">이 매크로는 %1$d×%2$d 화면에서 만들었고, 이 폰은 %3$d×%4$d예요.\n\n누르는 위치를 이 화면 크기에 맞게 늘리거나 줄일까요? 화면 비율이 다르면 앱 배치에 따라 조금 어긋날 수 있어요.\n\n맞추면 이 매크로의 학습 기록은 지워지고 검사 모드는 꺼져요. 화면이 달라졌으니 다시 학습해 주세요.</string>
     <string name="fit_yes">화면에 맞추기</string>
     <string name="fit_no">그대로</string>
     <string name="fit_done">이 화면에 맞췄어요</string>
@@ -330,7 +330,6 @@
     <string name="clear_all_msg">단계 %1$d개를 모두 지울까요? 되돌리기로 살릴 수 있어요.</string>
     <string name="customize_title">툴바 꾸미기</string>
     <string name="customize_desc">켜고 끄고, 손잡이를 끌어 순서를 바꿔요. ▶ 실행, ⋯ 메뉴, ✕ 닫기는 항상 있고, 뺀 기능도 ⋯ 메뉴에 남아요.</string>
-    <string name="customize_reset">기본으로</string>
     <string name="step_type">종류</string>
     <string name="defaults_button">기본 설정</string>
     <string name="control_bar_covers">막대 밑에 매크로가 누르는 점이 있어서 옮겼어요.</string>
@@ -365,7 +364,11 @@
     <string name="verify_reset_done">학습 기록을 지웠어요</string>
     <string name="end_verify_failed">기대한 화면이 계속 나오지 않아 정지했어요</string>
     <string name="learn_done_title">학습 결과 적용</string>
-    <string name="learn_done_message">이번 실행에서 학습 대상 %1$d단계 중 %2$d단계를 기록했어요 (화면 %3$d장).\n적용하면 지금까지의 학습에 더해져요. 중간에 화면이 꼬였거나 다른 앱이 끼어들었다면 버리세요.</string>
+    <string name="learn_done_message">이번 실행에서 학습 대상 %1$d단계 중 %2$d단계를 기록했어요 (화면 %3$d장).\n적용하면 지금까지의 학습에 더해져요. 중간에 화면이 꼬였거나 다른 앱이 끼어들었다면 버리세요.\n\n학습은 화면이 크게 바뀌지 않았을 때만 맞아요. 앱 업데이트·테마·글꼴·해상도 등으로 화면이 크게 바뀌었다면 학습 초기화 후 다시 학습하세요.</string>
+    <string name="verify_caution">주의: 학습은 화면이 학습할 때와 크게 다르지 않을 때만 맞아요. 앱 업데이트, 다크 모드·테마·글꼴 크기·해상도 변경처럼 화면이 크게 바뀌었다면 전체 학습 초기화 후 다시 학습하세요.</string>
+    <string name="learn_nothing_no_target">학습할 단계가 없어요. 바로 뒤가 색 대기인 단계와 마지막 단계(반복이 1회일 때)는 학습하지 않아요.</string>
+    <string name="learn_nothing_probe">이번 실행에서는 화면을 읽지 못해 학습하지 못했어요. 접근성·화면 캡처 권한을 확인해 주세요.</string>
+    <string name="learn_nothing">이번 실행에서는 학습할 화면을 찍지 못했어요. 단계 사이 간격이 0.08초보다 짧거나, 바로 뒤가 색 대기인 단계는 찍지 않아요.</string>
     <string name="learn_apply">적용</string>
     <string name="learn_discard">버리기</string>
     <string name="learn_applied">학습을 적용했어요. 새로 검사 가능 %1$d단계, 모두 %2$d단계</string>

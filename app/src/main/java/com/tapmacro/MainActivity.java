@@ -376,8 +376,9 @@ public class MainActivity extends AppCompatActivity {
         MacroService s = MacroService.get();
         if (s == null || !s.applyRunSettings(r)) {
             Macro current = store.loadCurrent();
-            current.run = r.copy();
+            current.run = (current.run != null ? current.run : new RunSettings()).withUiFrom(r);
             store.saveCurrent(current);
+            macro.run = current.run.copy();
         }
     }
 

@@ -41,7 +41,7 @@ public final class MacroFiles {
     public static void write(Context c, Uri uri, Macro macro) throws IOException {
         try (OutputStream out = c.getContentResolver().openOutputStream(uri, "wt")) {
             if (out == null) throw new IOException("열 수 없음");
-            out.write(MacroJson.toJson(macro).getBytes(StandardCharsets.UTF_8));
+            out.write(MacroJson.toShareJson(macro).getBytes(StandardCharsets.UTF_8)); // 학습 데이터는 빼고
         }
     }
 

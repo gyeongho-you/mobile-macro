@@ -73,6 +73,10 @@ public class MacroService extends AccessibilityService implements GestureSink {
         runner = new MacroRunner(new HandlerScheduler(), this, new GesturePlanner(new Random()));
         runner.setListener(runnerListener);
         runner.setProbe(probe);
+        // 학습·검사 화면에는 우리 마커와 실행 막대가 함께 찍힌다: 그 자리를 뺀다
+        // 마커 반지름 16dp + 대기 고리 5dp + 테두리, 여유까지
+        runner.setMarkerClearancePx(com.tapmacro.editor.Overlays.dp(this, 32));
+        runner.setOverlayArea((x, y) -> overlay != null && overlay.covers(x, y));
         overlay =new ControlOverlay(this, new ControlOverlay.Actions() {
             @Override
             public void onPauseResume() {
@@ -251,14 +255,18 @@ public class MacroService extends AccessibilityService implements GestureSink {
         if (overlay != null) overlay.setAvoidPoints(BarPlacer.points(macro.steps, options.start, options.end));
         runEstimate = com.tapmacro.engine.RunEstimate.of(macro.steps, options);
         if (!VerifyPrefs.enabled(this)) options.verifyMode = com.tapmacro.model.RunSettings.VERIFY_OFF;
+        if (overlay != null) overlay.setRunShape(runTotal, options.loopCount, runEstimate.hasWait);
+        // 시작 안내 토스트는 띄우지 않는다: 학습·검사 화면에 함께 찍힐 수 있다. 모드는 실행 막대에 보인다.
         if (overlay != null) {
             overlay.setModeLabel(options.verifyMode == com.tapmacro.model.RunSettings.VERIFY_LEARN
                     ? getString(R.string.verify_learn_short)
                     : options.verifyMode == com.tapmacro.model.RunSettings.VERIFY_CHECK
                     ? getString(R.string.verify_check_short) : "");
         }
-        // Android 10 이하에서 색 대기가 있으면 먼저 화면 캡처 동의를 받는다
-        if (Build.VERSION.SDK_INT < 30 && hasWaitStep(macro, options) && ProjectionProbe.active() == null) {
+        // Android 10 이하에서 색 대기가 있거나 학습·검사 모드면 먼저 화면 캡처 동의를 받는다
+        boolean needsScreen = hasWaitStep(macro, options)
+                || options.verifyMode != com.tapmacro.model.RunSettings.VERIFY_OFF;
+        if (Build.VERSION.SDK_INT < 30 && needsScreen && ProjectionProbe.active() == null) {
             pendingMacro = macro;
             pendingOptions = options;
             startActivity(new Intent(this, ProjectionPermissionActivity.class)
@@ -491,7 +499,15 @@ public class MacroService extends AccessibilityService implements GestureSink {
             PerfMonitor.get(MacroService.this).stop(reason.name());
             if (uiListener != null) uiListener.onFinished(reason);
             com.tapmacro.engine.LearnSession learned = runner.takeLearnSession();
+            if (learned != null) log("학습 기록: " + learned.summary());
             if (learned != null && !learned.isEmpty()) offerLearning(learned);
+            else if (learned != null && msg == 0 && reason != MacroRunner.EndReason.STOPPED) {
+                // 실패로 끝났으면 그 안내가 이미 떴고, 직접 정지했으면 실행 로그에 남긴다
+                int why = learned.candidateSteps == 0 ? R.string.learn_nothing_no_target
+                        : learned.failed > 0 && learned.shots() == 0 ? R.string.learn_nothing_probe
+                        : R.string.learn_nothing;
+                Toast.makeText(MacroService.this, why, Toast.LENGTH_LONG).show();
+            }
         }
 
         @Override

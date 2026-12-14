@@ -34,6 +34,21 @@ public class RunSettings {
         return r;
     }
 
+    /**
+     * 첫 화면에서 고칠 수 있는 값만 가져온 복사본. 학습 범위는 편집기에서 정하므로 base의 것을 그대로 둔다
+     * (첫 화면이 들고 있던 옛 범위로 덮어쓰지 않게).
+     */
+    public RunSettings withUiFrom(RunSettings ui) {
+        RunSettings r = copy();
+        r.loopCount = ui.loopCount;
+        r.timeLimitMin = ui.timeLimitMin;
+        r.dimScreen = ui.dimScreen;
+        r.batchFastTaps = ui.batchFastTaps;
+        r.verifyMode = ui.verifyMode;
+        r.learnPixels = ui.learnPixels;
+        return r;
+    }
+
     public void normalize() {
         loopCount = Math.max(0, Math.min(999_999, loopCount));
         timeLimitMin = Math.max(0, Math.min(9_999, timeLimitMin));

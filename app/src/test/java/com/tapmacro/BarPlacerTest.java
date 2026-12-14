@@ -49,4 +49,32 @@ public class BarPlacerTest {
         assertFalse(BarPlacer.covers(pts, 400, 0, 200, 60, 20));
         assertTrue(BarPlacer.covers(pts, 120, 0, 200, 60, 20)); // 15px 옆 = 여유 안
     }
+
+    @Test
+    public void findsGapInsideWhenAllEdgesAreCovered() {
+        java.util.List<float[]> pts = new ArrayList<>();
+        // 가장자리를 따라 점을 촘촘히 깔고 가운데만 비움
+        for (int x = 0; x <= 1000; x += 50) {
+            pts.add(new float[]{x, 30});
+            pts.add(new float[]{x, 1000});
+            pts.add(new float[]{x, 1970});
+        }
+        for (int y = 0; y <= 2000; y += 50) {
+            pts.add(new float[]{30, y});
+            pts.add(new float[]{500, y});
+            pts.add(new float[]{970, y});
+        }
+        int w = 200, h = 60;
+        int[] p = BarPlacer.best(pts, 1000, 2000, w, h, 10);
+        assertFalse(BarPlacer.covers(pts, p[0], p[1], w, h, 10));
+        assertTrue(BarPlacer.fits(pts, 1000, 2000, w, h, 10));
+    }
+
+    @Test
+    public void reportsNoFitWhenBarIsTooBig() {
+        java.util.List<float[]> pts = new ArrayList<>();
+        for (int x = 0; x <= 1000; x += 100) for (int y = 0; y <= 2000; y += 100) pts.add(new float[]{x, y});
+        assertFalse(BarPlacer.fits(pts, 1000, 2000, 400, 120, 10));
+        assertTrue(BarPlacer.fits(pts, 1000, 2000, 50, 50, 10));
+    }
 }

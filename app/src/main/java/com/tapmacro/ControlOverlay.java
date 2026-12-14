@@ -57,6 +57,17 @@ class ControlOverlay {
         placePending = true;
     }
 
+    /** 이번 실행의 단계 수·반복 수·색 대기 여부. 막대가 가장 넓어질 크기를 실제 값으로 재는 데 쓴다. */
+    private int runTotal = 1, runLoopCount = 1;
+    private boolean runHasWait = true;
+
+    void setRunShape(int total, int loopCount, boolean hasWait) {
+        runTotal = Math.max(1, total);
+        runLoopCount = loopCount;
+        runHasWait = hasWait;
+        placePending = true;
+    }
+
     ControlOverlay(Context context, Actions actions) {
         this.context = context;
         this.wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
@@ -77,6 +88,8 @@ class ControlOverlay {
                     v -> actions.onStop());
             bar.setDanger(stop);
             progressText = bar.addText();
+            // 시간·대기 글자는 둘째 줄: 한 줄에 다 붙이면 막대가 화면보다 넓어져 누르는 점을 피할 자리가 없어진다
+            bar.newRow();
             timeText = bar.addText();
             waitText = bar.addText();
             progressBar = bar.addProgress();
@@ -106,11 +119,54 @@ class ControlOverlay {
      * 넓어진 막대가 누르는 점을 덮을 수 있어서, 글자가 가장 길게 붙은 크기로 재서 자리를 잡는다.
      */
     private void place() {
-        int[] wh = largestSize();
         ScreenInfo screen = ScreenInfo.of(context);
-        int[] xy = BarPlacer.best(avoid, screen.width, screen.height, wh[0], wh[1], Overlays.dp(context, 8));
+        int inset = Overlays.dp(context, 8);
+        // 글자까지 붙은 크기로 빈자리가 없으면 글자를 숨기고 버튼만 남긴 작은 막대로 다시 찾는다
+        setCompact(false);
+        int[] wh = largestSize();
+        int[] xy = BarPlacer.place(avoid, screen.width, screen.height, wh[0], wh[1], inset);
+        if (xy[2] == 0) {
+            setCompact(true);
+            wh = largestSize();
+            xy = BarPlacer.place(avoid, screen.width, screen.height, wh[0], wh[1], inset);
+        }
         bar.params.x = xy[0];
         bar.params.y = xy[1];
+        barW = wh[0];
+        barH = wh[1];
+    }
+
+    /** 막대가 가장 넓어졌을 때 크기 (학습·검사에서 막대 자리를 뺄 때 씀) */
+    private int barW, barH;
+
+    /**
+     * 실행 막대(와 둘레 여유)가 이 화면 좌표를 덮는지. 화면을 찍으면 막대도 함께 찍히므로
+     * 학습 위치를 고를 때와 검사할 때 이 자리를 뺀다. 메인 스레드에서 부른다.
+     */
+    boolean covers(int x, int y) {
+        if (bar == null || !bar.isShown()) return false;
+        int m = Overlays.dp(context, 12);
+        int w = Math.max(barW, bar.view.getWidth()), h = Math.max(barH, bar.view.getHeight());
+        int bx = bar.params.x, by = bar.params.y;
+        return x >= bx - m && x < bx + w + m && y >= by - m && y < by + h + m;
+    }
+
+    /** 작은 막대: 진행·시간·대기 글자를 숨기고 ⏸ ⏹(와 진행 줄)만 */
+    private boolean compact;
+
+    private void setCompact(boolean on) {
+        compact = on;
+        if (on) {
+            progressText.setVisibility(android.view.View.GONE);
+            timeText.setVisibility(android.view.View.GONE);
+            waitText.setVisibility(android.view.View.GONE);
+        } else {
+            // 숨겼던 글자를 다시 보인다 (같은 글자면 다시 안 그리는 캐시도 비움)
+            lastProgress = null;
+            CharSequence pt = progressText.getText();
+            progressText.setVisibility(pt != null && pt.length() > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
+            if (elapsed != null) timeText.setVisibility(android.view.View.VISIBLE);
+        }
     }
 
     /** 진행·대기 글자가 가장 길게 붙었을 때의 막대 크기 {w, h} */
@@ -118,13 +174,17 @@ class ControlOverlay {
         CharSequence p = progressText.getText(), wt = waitText.getText(), tt = timeText.getText();
         int pv = progressText.getVisibility(), wv = waitText.getVisibility(), bv = progressBar.getVisibility();
         int tv = timeText.getVisibility();
-        progressText.setText(context.getString(R.string.verify_learn_short) + " · "
-                + context.getString(R.string.run_progress_loop, 9999, 9999, 9999, 9999));
+        String prog;
+        if (runLoopCount == 1) prog = context.getString(R.string.run_progress, runTotal, runTotal);
+        else if (runLoopCount == 0) prog = context.getString(R.string.run_progress_loop_inf, runTotal, runTotal, 9999);
+        else prog = context.getString(R.string.run_progress_loop, runTotal, runTotal, runLoopCount, runLoopCount);
+        progressText.setText(modePrefix + prog);
         waitText.setText(context.getString(R.string.wait_remaining, 3600));
         timeText.setText(context.getString(R.string.run_time_total_wait, "99:59:59", "99:59:59"));
-        timeText.setVisibility(android.view.View.VISIBLE);
-        progressText.setVisibility(android.view.View.VISIBLE);
-        waitText.setVisibility(android.view.View.VISIBLE);
+        int textVis = compact ? android.view.View.GONE : android.view.View.VISIBLE;
+        timeText.setVisibility(textVis);
+        progressText.setVisibility(textVis);
+        waitText.setVisibility(runHasWait && !compact ? android.view.View.VISIBLE : android.view.View.GONE);
         progressBar.setVisibility(android.view.View.VISIBLE);
         bar.view.measure(android.view.View.MeasureSpec.UNSPECIFIED, android.view.View.MeasureSpec.UNSPECIFIED);
         int[] wh = {bar.view.getMeasuredWidth(), bar.view.getMeasuredHeight()};
@@ -167,7 +227,7 @@ class ControlOverlay {
             s = context.getString(estimate.hasWait ? R.string.run_time_total_wait : R.string.run_time_total, done, all);
         }
         timeText.setText(s);
-        timeText.setVisibility(android.view.View.VISIBLE);
+        timeText.setVisibility(compact ? android.view.View.GONE : android.view.View.VISIBLE);
     }
 
     void hide() {
@@ -202,7 +262,7 @@ class ControlOverlay {
         if (s.equals(lastProgress)) return;
         lastProgress = s;
         progressText.setText(s);
-        progressText.setVisibility(android.view.View.VISIBLE);
+        progressText.setVisibility(compact ? android.view.View.GONE : android.view.View.VISIBLE);
         long done = loopCount > 0 ? (long) (loop - 1) * total + pos : pos;
         long all = loopCount > 0 ? (long) loopCount * total : total;
         progressBar.setProgress((int) (1000 * done / Math.max(1, all)));
@@ -217,6 +277,6 @@ class ControlOverlay {
             return;
         }
         waitText.setText(context.getString(R.string.wait_remaining, (remainingMs + 999) / 1000));
-        waitText.setVisibility(android.view.View.VISIBLE);
+        waitText.setVisibility(compact ? android.view.View.GONE : android.view.View.VISIBLE);
     }
 }

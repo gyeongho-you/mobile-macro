@@ -21,6 +21,30 @@ public final class MacroJson {
         return GSON.toJson(macro);
     }
 
+    /** 내보내기용 JSON: 학습 데이터를 뺀 사본 (원본은 그대로) */
+    public static String toShareJson(Macro macro) {
+        Macro copy = GSON.fromJson(GSON.toJson(macro), Macro.class);
+        stripLearning(copy);
+        return GSON.toJson(copy);
+    }
+
+    /**
+     * 기대 픽셀(배운 것·직접 넣은 것)은 찍은 폰 화면의 색이라 다른 기기에서는 맞지 않는다.
+     * 해상도를 맞춰도 테마·밝기·글꼴이 달라 색이 다를 수 있으므로 공유 파일에는 넣지 않는다.
+     * 학습 범위와 실패했을 때 할 일은 설정이라 남기고, 검사 모드는 끈다.
+     */
+    public static void stripLearning(Macro macro) {
+        if (macro == null) return;
+        if (macro.steps != null) {
+            for (Step s : macro.steps) {
+                if (s == null || s.expect == null) continue;
+                if (s.expect.pixels != null) s.expect.pixels.clear();
+                if (s.expect.isEmpty() && s.expect.onFail == StepExpect.OnFail.RETRY) s.expect = null;
+            }
+        }
+        if (macro.run != null) macro.run.verifyMode = RunSettings.VERIFY_OFF;
+    }
+
     /**
      * @param defaults 단계에 설정이 아예 없을 때 채울 값
      * @throws IllegalArgumentException 형식이 잘못됐거나 지원하지 않는 버전·단계 종류일 때

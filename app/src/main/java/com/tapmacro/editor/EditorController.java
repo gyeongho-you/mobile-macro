@@ -902,13 +902,14 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     /** 첫 화면에서 실행 설정을 바꿨을 때 (편집기가 들고 있는 매크로가 덮어쓰지 않게) */
     public void applyRunSettings(com.tapmacro.model.RunSettings run) {
-        macro.run = run.copy();
+        macro.run = (macro.run != null ? macro.run : new com.tapmacro.model.RunSettings()).withUiFrom(run);
         saveNow();
     }
 
     /** 학습 기록을 지금 매크로에 더하고 저장한다. */
     public int[] applyLearning(com.tapmacro.engine.LearnSession s) {
         int[] r = s.applyTo(macro.steps, s.learnPixels, s.learnArea);
+        closeStaleDetail();
         onStepsChanged();
         saveNow();
         return r;
@@ -919,8 +920,17 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         for (Step s : macro.steps) {
             if (s.expect != null && (stepId == null || stepId.equals(s.id))) s.expect.resetLearned();
         }
+        if (stepId == null) closeStaleDetail();
         onStepsChanged();
         saveNow();
+    }
+
+    /**
+     * 단계 상세 창은 열 때 기대 픽셀을 복사해 둔다. 학습을 적용·초기화한 뒤 그 창에서 저장하면
+     * 옛 복사본으로 덮어써 학습이 되돌아가므로 닫는다.
+     */
+    private void closeStaleDetail() {
+        if (detail.isShown()) detail.hide();
     }
 
     /** 기다리던 자동 저장이 있으면 지금 쓴다 (바뀐 게 없으면 파일을 건드리지 않음) */

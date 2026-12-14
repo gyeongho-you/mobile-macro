@@ -105,11 +105,13 @@ public class StepExpect {
         return p.manual || (p.seen >= CONFIRM_SEEN && p.same * 100 >= p.seen * CONFIRM_PERCENT);
     }
 
-    /** 학습 점을 믿을 만한 순서로 (같은 색 비율, 그다음 본 횟수) */
+    /** 학습 점을 믿을 만한 순서로 (확정된 것 먼저, 그다음 같은 색 비율, 그다음 본 횟수) */
     public List<ExpectPixel> learnedByQuality() {
         List<ExpectPixel> out = new ArrayList<>();
         if (pixels != null) for (ExpectPixel p : pixels) if (!p.manual) out.add(p);
         out.sort((a, b) -> {
+            boolean ca = confirmed(a), cb = confirmed(b);
+            if (ca != cb) return ca ? -1 : 1;
             long ra = (long) a.same * Math.max(1, b.seen), rb = (long) b.same * Math.max(1, a.seen);
             if (ra != rb) return Long.compare(rb, ra);
             return Integer.compare(b.seen, a.seen);
@@ -142,6 +144,16 @@ public class StepExpect {
         for (ExpectPixel p : pixels) if (p.manual) return true;
         int learned = 0;
         for (ExpectPixel p : activeLearned(limit, macroArea)) if (confirmed(p)) learned++;
+        return learned >= 3;
+    }
+
+    /** 이 픽셀들로 판정할 수 있는지: 직접 넣은 것이 있거나 학습 점이 3개 이상 */
+    public static boolean enoughToCheck(List<ExpectPixel> checked) {
+        int learned = 0;
+        for (ExpectPixel p : checked) {
+            if (p.manual) return true;
+            learned++;
+        }
         return learned >= 3;
     }
 
@@ -202,17 +214,27 @@ public class StepExpect {
             for (int i = 0; i < x.length && i < c.length; i++) {
                 ExpectPixel p = find(x[i], y[i]);
                 if (p == null) {
-                    if (learnedCount() < MAX_LEARN_PIXELS) pixels.add(ExpectPixel.learned(x[i], y[i], c[i]));
+                    // 상한을 넘겨도 일단 넣고, 끝에서 지금 안 쓰는 점부터 정리한다 (새 범위로 옮겨 가며 배울 수 있게)
+                    pixels.add(ExpectPixel.learned(x[i], y[i], c[i]));
                 } else if (!p.manual) {
                     observe(p, c[i]);
                 }
             }
         }
-        pixels.removeIf(p -> !p.manual && p.seen >= CONFIRM_SEEN && p.same * 100 < p.seen * DROP_PERCENT);
-        // 점 수를 줄였으면 학습을 적용할 때 덜 믿을 만한 점부터 정리
-        // 범위 밖으로 나간 점도 이때 정리
-        List<ExpectPixel> keep = activeLearned(limit, macroArea);
-        pixels.removeIf(p -> !p.manual && !keep.contains(p));
+        pixels.removeIf(p -> !p.manual && p.seen >= CONFIRM_SEEN && p.same * 100 < (long) p.seen * DROP_PERCENT);
+        // 점 수를 줄였거나 범위 밖이라 지금 안 쓰는 점도 지우지 않는다 (설정을 되돌리면 다시 쓰임).
+        // 상한(MAX_LEARN_PIXELS)을 넘을 때만, 지금 안 쓰는 점 중 덜 믿을 만한 것부터 정리.
+        int over = learnedCount() - MAX_LEARN_PIXELS;
+        if (over > 0) {
+            List<ExpectPixel> keep = activeLearned(limit, macroArea);
+            List<ExpectPixel> order = learnedByQuality();
+            for (int i = order.size() - 1; i >= 0 && over > 0; i--) {
+                ExpectPixel p = order.get(i);
+                if (keep.contains(p)) continue;
+                pixels.remove(p);
+                over--;
+            }
+        }
         return Math.max(0, confirmedLearned() - before);
     }
 

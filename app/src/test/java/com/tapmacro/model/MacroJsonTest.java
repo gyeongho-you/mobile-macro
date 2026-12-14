@@ -2,6 +2,8 @@ package com.tapmacro.model;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertThrows;
 
 import org.junit.Test;
@@ -158,5 +160,57 @@ public class MacroJsonTest {
         assertEquals(0, back.run.loopCount);
         assertEquals(30, back.run.timeLimitMin);
         assertEquals(true, back.run.dimScreen);
+    }
+
+    @Test
+    public void shareJsonDropsLearningButKeepsOriginal() {
+        Macro m = new Macro();
+        StepSettings s = new StepSettings();
+        Step a = Step.tap(10, 20, s);
+        a.expect = new StepExpect();
+        a.expect.pixels.add(ExpectPixel.learned(100, 200, 0x123456));
+        a.expect.pixels.add(ExpectPixel.manual(300, 400, 0x654321));
+        a.expect.area = new LearnArea(0, 0, 500, 500);
+        Step b = Step.tap(30, 40, s);
+        b.expect = new StepExpect();
+        b.expect.pixels.add(ExpectPixel.learned(5, 5, 0xffffff));
+        Step c = Step.tap(50, 60, s);
+        c.expect = new StepExpect();
+        c.expect.pixels.add(ExpectPixel.manual(7, 7, 0));
+        c.expect.onFail = StepExpect.OnFail.STOP;
+        m.steps.add(a);
+        m.steps.add(b);
+        m.steps.add(c);
+        m.run.verifyMode = RunSettings.VERIFY_CHECK;
+        m.run.learnArea = new LearnArea(0, 100, 1000, 2000);
+
+        Macro shared = MacroJson.fromJson(MacroJson.toShareJson(m), defaults);
+        assertTrue(shared.steps.get(0).expect.pixels.isEmpty());
+        assertNotNull(shared.steps.get(0).expect.area); // 범위는 설정이라 남김
+        assertNull(shared.steps.get(1).expect); // 픽셀만 있던 단계는 통째로 빠짐
+        assertTrue(shared.steps.get(2).expect.pixels.isEmpty());
+        assertEquals(StepExpect.OnFail.STOP, shared.steps.get(2).expect.onFail);
+        assertEquals(RunSettings.VERIFY_OFF, shared.run.verifyMode);
+        assertNotNull(shared.run.learnArea);
+
+        // 내 폰의 원본은 그대로
+        assertEquals(2, a.expect.pixels.size());
+        assertEquals(1, b.expect.pixels.size());
+        assertEquals(RunSettings.VERIFY_CHECK, m.run.verifyMode);
+    }
+
+    @Test
+    public void stripLearningCleansOldExportedFile() {
+        Macro m = new Macro();
+        Step a = Step.tap(10, 20, new StepSettings());
+        a.expect = new StepExpect();
+        a.expect.pixels.add(ExpectPixel.learned(1, 2, 3));
+        m.steps.add(a);
+        m.run.verifyMode = RunSettings.VERIFY_LEARN;
+        Macro back = MacroJson.fromJson(MacroJson.toJson(m), defaults);
+        assertNotNull(back.steps.get(0).expect);
+        MacroJson.stripLearning(back);
+        assertNull(back.steps.get(0).expect);
+        assertEquals(RunSettings.VERIFY_OFF, back.run.verifyMode);
     }
 }

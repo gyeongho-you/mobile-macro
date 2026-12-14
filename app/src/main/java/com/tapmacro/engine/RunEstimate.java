@@ -26,9 +26,29 @@ public final class RunEstimate {
     }
 
     public static RunEstimate of(List<Step> steps, RunOptions o) {
+        int first = Math.max(0, o.start), last = Math.min(o.end, steps.size() - 1);
+        long[] full = sum(steps, o, first, last);
+        long loop = full[0];
+        boolean wait = full[1] != 0;
+        // "여기부터 실행": 첫 바퀴만 그 단계부터
+        long firstLoop = o.firstStart > first && o.firstStart <= last ? sum(steps, o, o.firstStart, last)[0] : loop;
+        long total;
+        if (o.loopCount > 0) {
+            long rest = o.loopCount - 1L;
+            // 값이 아주 크면 곱셈이 넘쳐 음수가 되지 않게
+            total = loop > 0 && rest > (Long.MAX_VALUE - firstLoop) / loop ? Long.MAX_VALUE : firstLoop + loop * rest;
+        } else {
+            total = o.timeLimitMs > 0 ? o.timeLimitMs : -1;
+        }
+        if (o.timeLimitMs > 0 && total > o.timeLimitMs) total = o.timeLimitMs;
+        if (total == Long.MAX_VALUE) total = -1; // 표시할 수 없을 만큼 김
+        return new RunEstimate(loop, total, wait);
+    }
+
+    /** {first~last 한 바퀴 ms, 색 대기 있음 1/0} */
+    private static long[] sum(List<Step> steps, RunOptions o, int first, int last) {
         long loop = 0;
         boolean wait = false;
-        int first = Math.max(0, o.start), last = Math.min(o.end, steps.size() - 1);
         for (int i = first; i <= last; i++) {
             Step s = steps.get(i);
             StepSettings st = s.settings;
@@ -43,11 +63,7 @@ public final class RunEstimate {
             long gap = o.ignoreDelay ? 0 : st.repeatIntervalMs + st.randomDelayMs / 2;
             loop += n * press + (long) (n - 1) * gap;
         }
-        long total;
-        if (o.loopCount > 0) total = loop * o.loopCount;
-        else total = o.timeLimitMs > 0 ? o.timeLimitMs : -1;
-        if (o.timeLimitMs > 0 && total > o.timeLimitMs) total = o.timeLimitMs;
-        return new RunEstimate(loop, total, wait);
+        return new long[]{loop, wait ? 1 : 0};
     }
 
     /** 1:05, 12:30, 1:02:03 */
