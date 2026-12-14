@@ -58,6 +58,14 @@
         android:paddingEnd="@dimen/space_16"
         android:text="@string/display_near" />
 
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swHiddenKeep"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/space_16"
+        android:paddingEnd="@dimen/space_16"
+        android:text="@string/display_hidden_keep" />
+
     <!-- 진하기·투명도: 마커 / 툴바 / 단계 목록 -->
     <TextView
         android:id="@+id/txtBarOpacity"

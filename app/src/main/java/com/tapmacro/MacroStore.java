@@ -280,6 +280,12 @@ public final class MacroStore {
         return id;
     }
 
+    /** 목록의 매크로를 통째로 바꾼다 (화면에 맞추기). 지금 열린 매크로면 그것도 바꾼다. */
+    public void replace(String id, Macro m) throws IOException {
+        write(LIB + "/" + id + ".json", m);
+        if (id.equals(linkedId())) writeQuietly(CURRENT, m);
+    }
+
     public void rename(String id, String name) throws IOException {
         Macro m = read(libFile(id));
         if (m == null) throw new IOException("읽을 수 없음");

@@ -41,8 +41,8 @@ import java.util.List;
  *
  * 창 구성 (각각 따로 붙임):
  * - 마커 창: 화면 전체에 마커를 그린다. 터치는 모드에 따라:
- *   둘 다 누르기(기본) = 마커 창은 터치를 안 받고, 마커 자리마다 작은 터치 창(TouchTargets)을 둔다.
- *   마커만 = 마커 창이 화면 전체 터치를 받는다. 화면만 = 아무 터치도 안 받는다.
+ *   마커만(기본) = 마커 창이 화면 전체 터치를 받는다. 화면만 = 아무 터치도 안 받고 아래 앱이 받는다.
+ *   마커 숨기기 중에는 고정한 단계와 실행 중인 단계만 그린다.
  * - 툴바: 꾸밀 수 있는 버튼들 + ▶ 실행 + ⋯ 메뉴(모든 기능). 투명하게 하면 눌리지 않고 작은 되돌리기 버튼만 남는다.
  * - 고정 선택 툴: 목록에서 고정한 단계 옆에 ⚙ · ▶ 여기부터 · 🗑 · ✕.
  * - 패널: 단계 상세 / 목록 / 표시 옵션 / 툴바 꾸미기.
@@ -77,7 +77,6 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     private final MarkerView markers;
     private final WindowManager.LayoutParams markerParams;
-    private final TouchTargets targets;
     private final OverlayBar toolbar;
     /** 툴바를 투명하게 했을 때 남는 작은 되돌리기 버튼 */
     private final OverlayBar ghostHandle;
@@ -97,7 +96,6 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     private boolean ghost;
     private boolean running;
     private boolean open;
-    private boolean warnedTooMany;
     /** 마커를 끄는 중 (고정 툴 잠깐 숨김) */
     private boolean dragging;
 
@@ -115,7 +113,6 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         markers.setScreenSize(screen.width, screen.height);
         markers.setSteps(macro.steps);
         markerParams = Overlays.fullScreen(screen.width, screen.height);
-        targets = new TouchTargets(themed, wm, markers);
 
         toolbar = new OverlayBar(themed, wm, Overlays.dp(themed, 8), Overlays.dp(themed, 96));
         toolbar.setButtonSizeDp(36);
@@ -196,7 +193,6 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         toolbar.hide();
         ghostHandle.hide();
         pinTools.hide();
-        targets.hide();
         Overlays.remove(wm, markers);
         saveNow();
         if (onClosed != null) onClosed.run();
@@ -207,20 +203,13 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     /** 스포이드가 화면을 찍는 중 (오버레이를 모두 숨김) */
     private boolean capturing;
 
-    /** 지금 상태에 맞게 마커 창·작은 터치 창의 터치 여부를 정한다. 마커·모드·상태가 바뀔 때마다 부른다. */
+    /**
+     * 지금 상태에 맞게 마커 창의 터치 여부를 정한다. 마커·모드·상태가 바뀔 때마다 부른다.
+     * 마커를 숨기면 마커 창은 터치를 안 받는다 (고정한 단계가 보여도 보이기만, 터치는 아래 앱으로).
+     */
     private void applyTouch() {
         boolean editable = open && !running && recording == null && !capturing && !hideMarkers;
-        TouchMode mode = prefs.touchMode;
-        boolean useTargets = editable && mode == TouchMode.BOTH;
-        int dropped = useTargets ? targets.update() : 0;
-        if (!useTargets) targets.hide();
-        if (dropped > 0 && !warnedTooMany) {
-            warnedTooMany = true;
-            Toast.makeText(themed, themed.getString(R.string.touch_too_many, TouchTargets.MAX), Toast.LENGTH_LONG).show();
-        } else if (dropped == 0) {
-            warnedTooMany = false;
-        }
-        boolean full = editable && mode == TouchMode.MARKERS;
+        boolean full = editable && prefs.touchMode == TouchMode.MARKERS;
         Overlays.setTouchable(wm, markers, markerParams, full);
         updatePinTools();
     }
@@ -228,7 +217,6 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     private void cycleTouchMode() {
         prefs.touchMode = prefs.touchMode.next();
         prefs.save(themed);
-        warnedTooMany = false;
         applyTouch();
         buildToolbar();
         Toast.makeText(themed, touchModeName(prefs.touchMode), Toast.LENGTH_SHORT).show();
@@ -237,24 +225,21 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     private void setTouchMode(TouchMode mode) {
         prefs.touchMode = mode;
         prefs.save(themed);
-        warnedTooMany = false;
         applyTouch();
         buildToolbar();
     }
 
     private int touchModeName(TouchMode m) {
-        return m == TouchMode.MARKERS ? R.string.touch_markers
-                : m == TouchMode.SCREEN ? R.string.touch_screen : R.string.touch_both;
+        return m == TouchMode.SCREEN ? R.string.touch_screen : R.string.touch_markers;
     }
 
     private static int touchModeIcon(TouchMode m) {
-        return m == TouchMode.MARKERS ? R.drawable.ic_touch_markers
-                : m == TouchMode.SCREEN ? R.drawable.ic_pan : R.drawable.ic_touch_both;
+        return m == TouchMode.SCREEN ? R.drawable.ic_pan : R.drawable.ic_touch_markers;
     }
 
     private void setHideMarkers(boolean hide) {
         hideMarkers = hide;
-        markers.setVisibility(hide ? View.INVISIBLE : View.VISIBLE);
+        markers.setHideOthers(hide);
         applyTouch();
         buildToolbar();
         if (hide) Toast.makeText(themed, R.string.markers_hidden, Toast.LENGTH_SHORT).show();
@@ -459,7 +444,6 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         m.add(themed.getString(R.string.bar_undo), false, history.canUndo(), this::undo);
         m.add(themed.getString(R.string.bar_redo), false, history.canRedo(), this::redo);
         m.divider();
-        m.add(themed.getString(R.string.touch_both), prefs.touchMode == TouchMode.BOTH, true, () -> setTouchMode(TouchMode.BOTH));
         m.add(themed.getString(R.string.touch_markers), prefs.touchMode == TouchMode.MARKERS, true, () -> setTouchMode(TouchMode.MARKERS));
         m.add(themed.getString(R.string.touch_screen), prefs.touchMode == TouchMode.SCREEN, true, () -> setTouchMode(TouchMode.SCREEN));
         m.add(themed.getString(R.string.bar_hide_markers), hideMarkers, true, () -> setHideMarkers(!hideMarkers));
@@ -651,7 +635,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     /** 고정 선택 툴을 고정한 마커 옆(아래, 자리가 없으면 위)에 놓는다 */
     private void updatePinTools() {
         boolean show = open && pinned >= 0 && pinned < macro.steps.size() && !running && recording == null
-                && !capturing && !hideMarkers && !dragging;
+                && !capturing && !dragging && (!hideMarkers || prefs.hiddenKeepActive);
         if (!show) {
             pinTools.hide();
             return;
@@ -701,7 +685,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
                 List<Step> added = RecordConverter.convert(strokes, startedAt,
                         Overlays.dp(themed, prefs.recordTapSlopDp),
                         d.forNewStep(StepType.TAP), d.forNewStep(StepType.SWIPE));
-                if (!hideMarkers) markers.setVisibility(View.VISIBLE);
+                markers.setVisibility(View.VISIBLE);
                 toolbar.show();
                 if (ghost) ghostHandle.show();
                 applyTouch();
@@ -749,7 +733,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         Runnable restore = () -> {
             capturing = false;
             if (!open) return;
-            if (!hideMarkers) markers.setVisibility(View.VISIBLE);
+            markers.setVisibility(View.VISIBLE);
             if (!running) {
                 toolbar.show();
                 if (ghost) ghostHandle.show();

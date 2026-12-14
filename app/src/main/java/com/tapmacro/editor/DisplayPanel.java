@@ -32,11 +32,13 @@ final class DisplayPanel {
         MaterialSwitch order = content.findViewById(R.id.swOrderLines);
         MaterialSwitch group = content.findViewById(R.id.swGroup);
         MaterialSwitch near = content.findViewById(R.id.swNear);
+        MaterialSwitch keep = content.findViewById(R.id.swHiddenKeep);
         MaterialButtonToggleGroup run = content.findViewById(R.id.runDisplayToggle);
 
         order.setChecked(prefs.orderLines);
         group.setChecked(prefs.groupOverlaps);
         near.setChecked(prefs.nearSelectedOnly);
+        keep.setChecked(prefs.hiddenKeepActive);
         run.check(prefs.runDisplay == OverlayPrefs.RunDisplay.HIDDEN ? R.id.btnRunHidden
                 : prefs.runDisplay == OverlayPrefs.RunDisplay.ALL ? R.id.btnRunAll : R.id.btnRunCurrent);
 
@@ -44,6 +46,7 @@ final class DisplayPanel {
             prefs.orderLines = order.isChecked();
             prefs.groupOverlaps = group.isChecked();
             prefs.nearSelectedOnly = near.isChecked();
+            prefs.hiddenKeepActive = keep.isChecked();
             int id = run.getCheckedButtonId();
             prefs.runDisplay = id == R.id.btnRunHidden ? OverlayPrefs.RunDisplay.HIDDEN
                     : id == R.id.btnRunAll ? OverlayPrefs.RunDisplay.ALL : OverlayPrefs.RunDisplay.CURRENT;
@@ -53,6 +56,7 @@ final class DisplayPanel {
         order.setOnCheckedChangeListener((b, c) -> apply.run());
         group.setOnCheckedChangeListener((b, c) -> apply.run());
         near.setOnCheckedChangeListener((b, c) -> apply.run());
+        keep.setOnCheckedChangeListener((b, c) -> apply.run());
         run.addOnButtonCheckedListener((g, id, isChecked) -> {
             if (isChecked) apply.run();
         });

@@ -1,0 +1,47 @@
+package com.tapmacro.model;
+
+/**
+ * 다른 해상도의 폰에서 만든 매크로를 이 화면에 맞춘다 (사용자가 원할 때만).
+ * 좌표를 가로·세로 비율대로 늘리거나 줄인다. 위치 랜덤 반경은 두 비율의 평균만큼.
+ * 매크로가 가로 화면용이면 이 폰도 가로로 놓았을 때의 크기로 맞춘다.
+ * 화면 비율(예: 20:9와 16:9)이 다르면 앱마다 화면 배치가 달라 조금 어긋날 수 있다.
+ */
+public final class MacroScaler {
+
+    private MacroScaler() {
+    }
+
+    /** 매크로 방향에 맞춘 이 화면 크기 {w, h} */
+    public static int[] target(Macro m, int screenW, int screenH) {
+        boolean macroLandscape = m.screenWidth > m.screenHeight;
+        boolean screenLandscape = screenW > screenH;
+        return macroLandscape == screenLandscape ? new int[]{screenW, screenH} : new int[]{screenH, screenW};
+    }
+
+    /** 만든 화면 크기를 알고, 이 화면과 다르면 true */
+    public static boolean differs(Macro m, int screenW, int screenH) {
+        if (m.screenWidth <= 0 || m.screenHeight <= 0) return false;
+        int[] t = target(m, screenW, screenH);
+        return t[0] != m.screenWidth || t[1] != m.screenHeight;
+    }
+
+    /** 좌표를 이 화면에 맞춘다. 만든 화면 크기를 모르면 아무것도 안 한다. */
+    public static void fit(Macro m, int screenW, int screenH) {
+        if (m.screenWidth <= 0 || m.screenHeight <= 0) return;
+        int[] t = target(m, screenW, screenH);
+        float sx = t[0] / (float) m.screenWidth, sy = t[1] / (float) m.screenHeight;
+        float avg = (sx + sy) / 2f;
+        for (Step s : m.steps) {
+            s.x1 *= sx;
+            s.y1 *= sy;
+            s.x2 *= sx;
+            s.y2 *= sy;
+            if (s.settings != null) {
+                s.settings.randomDistancePx *= avg;
+                s.settings.normalize();
+            }
+        }
+        m.screenWidth = t[0];
+        m.screenHeight = t[1];
+    }
+}

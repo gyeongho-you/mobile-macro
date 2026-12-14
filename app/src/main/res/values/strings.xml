@@ -52,7 +52,7 @@
     <string name="unit_times">회</string>
     <string name="unit_ms">ms</string>
     <string name="unit_px">px</string>
-    <string name="form_hint">랜덤 값은 0부터 입력한 값 사이에서 매번 더해져요. 위치 랜덤은 그 반경 안의 아무 점이에요.</string>
+    <string name="form_hint">시간은 ms(1000분의 1초) 단위예요. 1000ms = 1초, 500ms = 0.5초. 랜덤 값은 0부터 입력한 값 사이에서 매번 더해져요. 위치 랜덤은 그 반경 안의 아무 점이에요.</string>
     <string name="bulk_keep">그대로</string>
     <string name="err_required">입력하세요</string>
     <string name="err_number">숫자만</string>
@@ -184,6 +184,7 @@
     <string name="display_order_lines">순서 선 보기</string>
     <string name="display_group">겹친 마커 묶기</string>
     <string name="display_near">선택한 단계 주변만 (앞뒤 2개)</string>
+    <string name="display_hidden_keep">마커를 숨겨도 고정·실행 중 단계는 보이기</string>
     <string name="display_run_title">실행 중 마커</string>
     <string name="run_display_hidden">숨김</string>
     <string name="run_display_current">현재 단계만</string>
@@ -266,6 +267,14 @@
     <string name="perf_section">=== 성능 기록 ===</string>
     <string name="log_section">=== 실행 로그 ===</string>
     <string name="help_title">도움말</string>
+    <string name="fit_title">화면 크기가 달라요</string>
+    <string name="fit_message">이 매크로는 %1$d×%2$d 화면에서 만들었고, 이 폰은 %3$d×%4$d예요.\n\n누르는 위치를 이 화면 크기에 맞게 늘리거나 줄일까요? 화면 비율이 다르면 앱 배치에 따라 조금 어긋날 수 있어요.</string>
+    <string name="fit_yes">화면에 맞추기</string>
+    <string name="fit_no">그대로</string>
+    <string name="fit_done">이 화면에 맞췄어요</string>
+    <string name="fit_close_editor">편집 중인 매크로예요. 편집기를 닫은 뒤 다시 해 주세요.</string>
+    <string name="menu_fit">이 화면에 맞추기</string>
+    <string name="unit_ms_hint">1000ms = 1초</string>
     <string name="version_label">v%1$s</string>
     <string name="touch_test_title">터치 테스트</string>
     <string name="touch_test_reset">초기화</string>
@@ -285,11 +294,9 @@
     <string name="bar_hide_markers">마커 숨기기</string>
     <string name="bar_defaults">새 단계 기본값</string>
     <string name="bar_clear_all">전체 삭제</string>
-    <string name="touch_both">둘 다 누르기 (마커·화면)</string>
     <string name="touch_markers">마커만 누르기</string>
     <string name="touch_screen">화면만 누르기</string>
-    <string name="touch_too_many">마커가 %1$d개를 넘어, 선택한 마커(없으면 화면 가운데)에 가까운 %1$d개만 바로 누를 수 있어요.</string>
-    <string name="markers_hidden">마커를 숨겼어요. 숨긴 마커는 눌리지 않아요.</string>
+    <string name="markers_hidden">마커를 숨겼어요. 고정한 단계와 실행 중인 단계는 보여요 (표시 옵션에서 끌 수 있어요).</string>
     <string name="ghost_on">툴바를 투명하게 했어요. 작은 버튼을 누르면 돌아와요.</string>
     <string name="ghost_restore">툴바 다시 보이기</string>
     <string name="pin_this">고정 선택</string>

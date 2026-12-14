@@ -21,9 +21,7 @@ public final class OverlayPrefs {
 
     /** 편집 중 무엇이 터치를 받는지 */
     public enum TouchMode {
-        /** 마커와 그 밖의 화면 모두 (기본): 마커 자리에만 작은 터치 창을 둔다 */
-        BOTH,
-        /** 마커만: 화면 전체가 막히고 마커만 잡힌다 */
+        /** 마커만 (기본): 화면 전체가 막히고 마커만 잡힌다 */
         MARKERS,
         /** 화면만: 마커는 보이기만 하고 아래 앱을 조작한다 */
         SCREEN;
@@ -37,6 +35,8 @@ public final class OverlayPrefs {
 
     public boolean orderLines = true;
     public boolean groupOverlaps = false;
+    /** 마커 숨기기 중에도 고정한 단계·실행 중인 단계는 보이기 */
+    public boolean hiddenKeepActive = true;
     /** 선택한 단계와 앞뒤 2개씩만 보기 */
     public boolean nearSelectedOnly = false;
     public RunDisplay runDisplay = RunDisplay.CURRENT;
@@ -44,7 +44,7 @@ public final class OverlayPrefs {
     public boolean recordPassThrough = true;
     /** 녹화: 이 거리(dp)보다 적게 움직이면 탭, 많으면 스와이프 */
     public int recordTapSlopDp = 12;
-    public TouchMode touchMode = TouchMode.BOTH;
+    public TouchMode touchMode = TouchMode.MARKERS;
     /** 마커 진하기 (%). 잡고 있는 동안은 100%. */
     public int markerOpacity = 80;
     public static final int MIN_MARKER_OPACITY = 20;
@@ -80,6 +80,7 @@ public final class OverlayPrefs {
         OverlayPrefs o = new OverlayPrefs();
         o.orderLines = p.getBoolean("orderLines", o.orderLines);
         o.groupOverlaps = p.getBoolean("groupOverlaps", o.groupOverlaps);
+        o.hiddenKeepActive = p.getBoolean("hiddenKeepActive", o.hiddenKeepActive);
         o.nearSelectedOnly = p.getBoolean("nearSelectedOnly", o.nearSelectedOnly);
         o.recordPassThrough = p.getBoolean("recordPassThrough", o.recordPassThrough);
         o.recordTapSlopDp = Math.max(2, Math.min(64, p.getInt("recordTapSlopDp", o.recordTapSlopDp)));
@@ -94,7 +95,7 @@ public final class OverlayPrefs {
         try {
             o.touchMode = TouchMode.valueOf(p.getString("touchMode", o.touchMode.name()));
         } catch (IllegalArgumentException ignored) {
-            // 기본값 유지
+            // 기본값 유지 (없어진 "둘 다" 모드도 여기서 마커만으로)
         }
         String bar = p.getString("toolbar", null);
         if (bar != null) o.toolbar = ToolbarItem.parse(bar);
@@ -111,6 +112,7 @@ public final class OverlayPrefs {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean("orderLines", orderLines)
                 .putBoolean("groupOverlaps", groupOverlaps)
+                .putBoolean("hiddenKeepActive", hiddenKeepActive)
                 .putBoolean("nearSelectedOnly", nearSelectedOnly)
                 .putString("runDisplay", runDisplay.name())
                 .putBoolean("recordPassThrough", recordPassThrough)

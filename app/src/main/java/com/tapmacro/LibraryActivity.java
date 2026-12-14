@@ -25,6 +25,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.tapmacro.model.Macro;
 import com.tapmacro.model.MacroJson;
+import com.tapmacro.model.MacroScaler;
 import com.tapmacro.model.StepType;
 
 import java.io.IOException;
@@ -209,23 +210,89 @@ public class LibraryActivity extends AppCompatActivity {
                 String name = !macro.name.trim().isEmpty() ? macro.name.trim()
                         : !fileName.isEmpty() ? fileName : fallbackName;
                 if (name.length() > MacroDialogs.NAME_MAX) name = name.substring(0, MacroDialogs.NAME_MAX);
-                macro.name = bgStore.uniqueName(name);
-                bgStore.add(macro);
+                macro.name = name;
             } catch (IOException | IllegalArgumentException e) {
                 error = e.getMessage();
             }
             String err = error;
-            Macro done = macro;
+            Macro parsed = macro;
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (err != null) {
+                    Toast.makeText(app, app.getString(R.string.import_failed, err), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                LibraryActivity a = visible.get();
+                ScreenInfo screen = ScreenInfo.of(app);
+                if (a != null && !a.isDestroyed() && MacroScaler.differs(parsed, screen.width, screen.height)) {
+                    // 다른 해상도에서 만든 매크로: 맞출지 묻는다 (원할 때만)
+                    a.askFit(parsed, () -> addImported(app, bgStore, parsed));
+                } else {
+                    addImported(app, bgStore, parsed);
+                }
+            });
+        });
+    }
+
+    private void addImported(android.content.Context app, MacroStore bgStore, Macro macro) {
+        io.execute(() -> {
+            String error = null;
+            try {
+                macro.name = bgStore.uniqueName(macro.name);
+                bgStore.add(macro);
+            } catch (IOException e) {
+                error = e.getMessage();
+            }
+            String err = error;
             new Handler(Looper.getMainLooper()).post(() -> {
                 if (err != null) {
                     Toast.makeText(app, app.getString(R.string.import_failed, err), Toast.LENGTH_LONG).show();
                 } else {
-                    Toast.makeText(app, app.getString(R.string.import_added, done.name, done.steps.size()),
+                    Toast.makeText(app, app.getString(R.string.import_added, macro.name, macro.steps.size()),
                             Toast.LENGTH_SHORT).show();
                     LibraryActivity a = visible.get();
                     if (a != null && !a.isDestroyed()) a.reload();
                 }
             });
+        });
+    }
+
+    /**
+     * 만든 화면과 이 화면 크기가 다를 때 좌표를 맞출지 묻는다. 맞추기를 고르면 좌표를 바꾼 뒤 then,
+     * 그대로를 고르면 바꾸지 않고 then. 창을 그냥 닫으면 아무것도 안 한다.
+     */
+    void askFit(Macro m, Runnable then) {
+        ScreenInfo screen = ScreenInfo.of(this);
+        int[] t = MacroScaler.target(m, screen.width, screen.height);
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.fit_title)
+                .setMessage(getString(R.string.fit_message, m.screenWidth, m.screenHeight, t[0], t[1]))
+                .setPositiveButton(R.string.fit_yes, (d, w) -> {
+                    MacroScaler.fit(m, screen.width, screen.height);
+                    then.run();
+                })
+                .setNegativeButton(R.string.fit_no, (d, w) -> then.run())
+                .show();
+    }
+
+    /** 목록에서 고른 매크로를 이 화면에 맞춘다 */
+    private void fitToScreen(MacroStore.Entry e) {
+        if (e.id.equals(store.linkedId())) {
+            MacroService s = MacroService.get();
+            if (s != null && s.isEditorOpen()) {
+                Toast.makeText(this, R.string.fit_close_editor, Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
+        Macro m = store.get(e.id);
+        if (m == null) return;
+        askFit(m, () -> {
+            try {
+                store.replace(e.id, m);
+                Toast.makeText(this, R.string.fit_done, Toast.LENGTH_SHORT).show();
+                reload();
+            } catch (IOException ex) {
+                Toast.makeText(this, getString(R.string.import_failed, ex.getMessage()), Toast.LENGTH_LONG).show();
+            }
         });
     }
 
@@ -277,8 +344,15 @@ public class LibraryActivity extends AppCompatActivity {
         m.add(0, 3, 0, R.string.menu_rename);
         m.add(0, 4, 0, R.string.menu_export);
         m.add(0, 5, 0, R.string.menu_delete);
+        // 다른 해상도에서 만든 매크로면 "이 화면에 맞추기"
+        Macro full = store.get(e.id);
+        ScreenInfo screen = ScreenInfo.of(this);
+        if (full != null && MacroScaler.differs(full, screen.width, screen.height)) {
+            m.add(0, 6, 0, R.string.menu_fit);
+        }
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
+                case 6: fitToScreen(e); break;
                 case 1: open(e); break;
                 case 2: duplicate(e); break;
                 case 3: rename(e); break;

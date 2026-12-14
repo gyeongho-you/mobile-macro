@@ -119,6 +119,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_8"
         android:hint="@string/f_delay"
+        app:helperText="@string/unit_ms_hint"
         app:suffixText="@string/unit_ms">
 
         <com.google.android.material.textfield.TextInputEditText

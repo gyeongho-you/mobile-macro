@@ -62,6 +62,7 @@ public class MarkerView extends View {
     private int selected = -1;
     /** 고정 선택: 이 단계만 고치고 옮길 수 있다 (나머지는 흐리게 잠김). -1이면 없음. */
     private int pinned = -1;
+    private boolean hideOthers;
     private int highlight = -1;
     private boolean running;
     private int screenW, screenH;
@@ -262,40 +263,15 @@ public class MarkerView extends View {
         return pinned >= 0 && index != pinned && !running;
     }
 
-    /**
-     * 터치를 받을 점들 (마커 묶음 가운데, 스와이프 끝점). "둘 다 누르기" 모드에서 이 자리에만 작은 터치 창을 둔다.
-     * 고정 선택 중에는 그 단계의 점만.
-     */
-    public List<float[]> touchPoints() {
-        List<float[]> out = new ArrayList<>();
-        if (running) return out;
-        for (MarkerLayout.Group g : groups) {
-            boolean any = false;
-            for (int m : g.members) if (!locked(m)) any = true;
-            if (any) out.add(new float[]{g.x, g.y});
-        }
-        for (int i = 0; i < steps.size(); i++) {
-            if (!visible[i] || locked(i)) continue;
-            Step s = steps.get(i);
-            if (s.type == StepType.SWIPE) out.add(new float[]{s.x2, s.y2});
-        }
-        return out;
-    }
-
     public float touchRadius() {
         return touchRadius;
     }
 
-    /** 터치 창을 다 둘 수 없을 때 기준점: 고정·선택한 마커, 없으면 화면 가운데 */
-    public float[] anchorPoint() {
-        int i = pinned >= 0 ? pinned : selected;
-        if (i >= 0 && i < steps.size()) return new float[]{steps.get(i).x1, steps.get(i).y1};
-        return new float[]{screenW / 2f, screenH / 2f};
-    }
-
-    /** 다른 창(작은 터치 창)이 받은 터치를 그대로 처리한다. 좌표는 화면 기준(raw)이라 그대로 쓸 수 있다. */
-    public boolean handleTouch(MotionEvent e) {
-        return onTouchEvent(e);
+    /** 마커 숨기기: 고정한 단계(편집 중)와 지금 실행 중인 단계만 그리고 잡는다 */
+    public void setHideOthers(boolean hide) {
+        if (hideOthers == hide) return;
+        hideOthers = hide;
+        relayout();
     }
 
     public void setRunning(boolean running) {
@@ -316,13 +292,19 @@ public class MarkerView extends View {
             pulsePhase = 0;
             handler.postDelayed(pulseTick, PULSE_TICK_MS);
         }
-        if (prefs.runDisplay == OverlayPrefs.RunDisplay.CURRENT) relayout();
+        if (prefs.runDisplay == OverlayPrefs.RunDisplay.CURRENT || hideOthers) relayout();
         else invalidate();
     }
 
     /** 단계·옵션이 바뀌었을 때 보이는 마커와 묶음을 다시 계산한다. */
     public void relayout() {
         visible = MarkerLayout.visible(steps.size(), selected, highlight, running, prefs);
+        if (hideOthers) {
+            int keep = !prefs.hiddenKeepActive ? -1 : running ? highlight : pinned;
+            boolean[] only = new boolean[steps.size()];
+            if (keep >= 0 && keep < only.length) only[keep] = true;
+            visible = only;
+        }
         groups = MarkerLayout.group(steps, visible, prefs.groupOverlaps && !running, radius * 1.2f);
         invalidate();
     }

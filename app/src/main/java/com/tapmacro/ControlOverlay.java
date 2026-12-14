@@ -87,20 +87,43 @@ class ControlOverlay {
         pauseButton.setContentDescription(label);
     }
 
-    /** 점에서 가장 먼 후보 자리로 */
+    /**
+     * 점에서 가장 먼 후보 자리로.
+     * 실행이 시작되면 막대 오른쪽에 단계·반복·대기 글자가 붙어 막대가 넓어진다. 지금(글자 없는) 크기로 자리를 잡으면
+     * 넓어진 막대가 누르는 점을 덮을 수 있어서, 글자가 가장 길게 붙은 크기로 재서 자리를 잡는다.
+     */
     private void place() {
-        bar.view.measure(android.view.View.MeasureSpec.UNSPECIFIED, android.view.View.MeasureSpec.UNSPECIFIED);
+        int[] wh = largestSize();
         ScreenInfo screen = ScreenInfo.of(context);
-        int[] xy = BarPlacer.best(avoid, screen.width, screen.height,
-                bar.view.getMeasuredWidth(), bar.view.getMeasuredHeight(), Overlays.dp(context, 8));
+        int[] xy = BarPlacer.best(avoid, screen.width, screen.height, wh[0], wh[1], Overlays.dp(context, 8));
         bar.params.x = xy[0];
         bar.params.y = xy[1];
     }
 
-    /** 끌어서 놓았을 때: 점을 가리면 다시 먼 곳으로 */
+    /** 진행·대기 글자가 가장 길게 붙었을 때의 막대 크기 {w, h} */
+    private int[] largestSize() {
+        CharSequence p = progressText.getText(), wt = waitText.getText();
+        int pv = progressText.getVisibility(), wv = waitText.getVisibility(), bv = progressBar.getVisibility();
+        progressText.setText(context.getString(R.string.run_progress_loop, 9999, 9999, 9999, 9999));
+        waitText.setText(context.getString(R.string.wait_remaining, 3600));
+        progressText.setVisibility(android.view.View.VISIBLE);
+        waitText.setVisibility(android.view.View.VISIBLE);
+        progressBar.setVisibility(android.view.View.VISIBLE);
+        bar.view.measure(android.view.View.MeasureSpec.UNSPECIFIED, android.view.View.MeasureSpec.UNSPECIFIED);
+        int[] wh = {bar.view.getMeasuredWidth(), bar.view.getMeasuredHeight()};
+        progressText.setText(p);
+        waitText.setText(wt);
+        progressText.setVisibility(pv);
+        waitText.setVisibility(wv);
+        progressBar.setVisibility(bv);
+        return wh;
+    }
+
+    /** 끌어서 놓았을 때: 점을 가리면 다시 먼 곳으로 (글자가 길어져도 안 덮게 가장 넓은 크기로 본다) */
     private void onMoved() {
         if (bar == null || avoid.isEmpty()) return;
-        int w = bar.view.getWidth(), h = bar.view.getHeight();
+        int[] wh = largestSize();
+        int w = wh[0], h = wh[1];
         if (!BarPlacer.covers(avoid, bar.params.x, bar.params.y, w, h, Overlays.dp(context, 4))) return;
         place();
         if (bar.isShown()) wm.updateViewLayout(bar.view, bar.params);
