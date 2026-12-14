@@ -58,6 +58,53 @@ public final class OverlayPrefs {
     /** 툴바에 보일 버튼 (순서대로). ▶ 실행과 ⋯ 메뉴는 항상 맨 뒤에 붙는다. */
     public List<ToolbarItem> toolbar = ToolbarItem.defaults();
 
+    /** 막대 두께 단계: 매우 작게 ~ 매우 크게. 값은 버튼 칸 크기(dp). */
+    public static final int[] BAR_SIZES_DP = {28, 32, 36, 42, 48};
+    public static final int DEFAULT_BAR_SIZE = 2;
+    /** 편집 툴바 두께 (BAR_SIZES_DP 위치) */
+    public int toolbarSize = DEFAULT_BAR_SIZE;
+    /** 실행 막대 두께 */
+    public int runBarSize = DEFAULT_BAR_SIZE;
+    /** 실행 막대 오른쪽에 보일 것. ⏸ ⏹은 항상 있다. */
+    public boolean runShowProgress = true, runShowMode = true, runShowProgressBar = true,
+            runShowTime = true, runShowWait = true;
+
+    public static int barSizeDp(int level) {
+        return BAR_SIZES_DP[clampSize(level)];
+    }
+
+    static int clampSize(int level) {
+        return Math.max(0, Math.min(BAR_SIZES_DP.length - 1, level));
+    }
+
+    /** 막대 글자 크기 (sp): 두께에 맞춰 */
+    public static float barTextSp(int level) {
+        return 11f + clampSize(level);
+    }
+
+    /** 다른 화면(앱 설정)에서 바꾼 값을 지금 쓰는 객체에 넣는다 (패널들이 같은 객체를 들고 있어서) */
+    public void copyFrom(OverlayPrefs o) {
+        orderLines = o.orderLines;
+        groupOverlaps = o.groupOverlaps;
+        hiddenKeepActive = o.hiddenKeepActive;
+        nearSelectedOnly = o.nearSelectedOnly;
+        runDisplay = o.runDisplay;
+        recordPassThrough = o.recordPassThrough;
+        recordTapSlopDp = o.recordTapSlopDp;
+        touchMode = o.touchMode;
+        markerOpacity = o.markerOpacity;
+        toolbarClear = o.toolbarClear;
+        listClear = o.listClear;
+        toolbar = new ArrayList<>(o.toolbar);
+        toolbarSize = o.toolbarSize;
+        runBarSize = o.runBarSize;
+        runShowProgress = o.runShowProgress;
+        runShowMode = o.runShowMode;
+        runShowProgressBar = o.runShowProgressBar;
+        runShowTime = o.runShowTime;
+        runShowWait = o.runShowWait;
+    }
+
     public float markerAlpha() {
         return markerOpacity / 100f;
     }
@@ -97,6 +144,13 @@ public final class OverlayPrefs {
         } catch (IllegalArgumentException ignored) {
             // 기본값 유지 (없어진 "둘 다" 모드도 여기서 마커만으로)
         }
+        o.toolbarSize = clampSize(p.getInt("toolbarSize", o.toolbarSize));
+        o.runBarSize = clampSize(p.getInt("runBarSize", o.runBarSize));
+        o.runShowProgress = p.getBoolean("runShowProgress", true);
+        o.runShowMode = p.getBoolean("runShowMode", true);
+        o.runShowProgressBar = p.getBoolean("runShowProgressBar", true);
+        o.runShowTime = p.getBoolean("runShowTime", true);
+        o.runShowWait = p.getBoolean("runShowWait", true);
         String bar = p.getString("toolbar", null);
         if (bar != null) o.toolbar = ToolbarItem.parse(bar);
         // 0.3.5: 물방울(툴바 투명하게)을 기본 툴바에서 뺐다. 이전에 저장된 툴바에서도 한 번만 뺀다
@@ -105,7 +159,32 @@ public final class OverlayPrefs {
             o.toolbar.remove(ToolbarItem.GHOST);
             p.edit().putInt("toolbarVersion", 2).putString("toolbar", ToolbarItem.join(o.toolbar)).apply();
         }
+        // 0.3.15: 🎓 학습 버튼이 생겼다 (학습 기능을 켰을 때만 보임). 이전에 저장된 툴바에도 한 번만 넣는다.
+        // 새 단계 기본값 버튼은 앱 설정으로 옮겨 없어졌다 (parse가 모르는 이름을 건너뜀).
+        if (p.getInt("toolbarVersion", 1) < 3) {
+            if (!o.toolbar.contains(ToolbarItem.LEARN)) o.toolbar.add(ToolbarItem.LEARN);
+            p.edit().putInt("toolbarVersion", 3).putString("toolbar", ToolbarItem.join(o.toolbar)).apply();
+        }
         return o;
+    }
+
+    /**
+     * 표시 옵션 칸(순서 선·묶기·가까운 것만·숨김 중 유지·실행 중 마커·녹화·진하기·투명도)만 파일에 쓴다.
+     * 파일의 다른 값(터치 모드, 툴바, 두께 등)은 그대로 두어, 다른 화면이 들고 있는 옛 값으로 덮지 않는다.
+     */
+    public void saveDisplay(Context context) {
+        OverlayPrefs f = load(context);
+        f.orderLines = orderLines;
+        f.groupOverlaps = groupOverlaps;
+        f.nearSelectedOnly = nearSelectedOnly;
+        f.hiddenKeepActive = hiddenKeepActive;
+        f.runDisplay = runDisplay;
+        f.recordPassThrough = recordPassThrough;
+        f.recordTapSlopDp = recordTapSlopDp;
+        f.markerOpacity = markerOpacity;
+        f.toolbarClear = toolbarClear;
+        f.listClear = listClear;
+        f.save(context);
     }
 
     public void save(Context context) {
@@ -122,6 +201,13 @@ public final class OverlayPrefs {
                 .putInt("toolbarClear", toolbarClear)
                 .putInt("listClear", listClear)
                 .putString("toolbar", ToolbarItem.join(toolbar))
+                .putInt("toolbarSize", toolbarSize)
+                .putInt("runBarSize", runBarSize)
+                .putBoolean("runShowProgress", runShowProgress)
+                .putBoolean("runShowMode", runShowMode)
+                .putBoolean("runShowProgressBar", runShowProgressBar)
+                .putBoolean("runShowTime", runShowTime)
+                .putBoolean("runShowWait", runShowWait)
                 .apply();
     }
 
@@ -136,7 +222,7 @@ public final class OverlayPrefs {
     /** 툴바에 넣을 수 있는 버튼. 이름(문자열)으로 저장한다. */
     public enum ToolbarItem {
         ADD_TAP, ADD_SWIPE, ADD_WAIT, RECORD, UNDO, REDO, DELETE, TOUCH_MODE, GHOST,
-        HIDE_MARKERS, LIST, DISPLAY, SAVE, DEFAULTS, CLEAR_ALL, CLOSE;
+        HIDE_MARKERS, LIST, DISPLAY, SAVE, CLEAR_ALL, LEARN, CLOSE;
 
         /** 기본 툴바 */
         static List<ToolbarItem> defaults() {
@@ -148,6 +234,7 @@ public final class OverlayPrefs {
             l.add(UNDO);
             l.add(DELETE);
             l.add(TOUCH_MODE);
+            l.add(LEARN);
             return l;
         }
 

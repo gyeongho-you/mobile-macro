@@ -183,6 +183,9 @@ public class MacroRunnerVerifyTest {
         // 처음 1번 + 다시 3번, 2번 단계는 한 번도 못 감
         assertEquals(1 + StepExpect.MAX_RETRIES, sink.sent.size());
         for (PlannedGesture g : sink.sent) assertEquals(100, g.x1, 0.5);
+        // 🎓 학습 창의 "지난 검사": 검사 4번, 다시 실행 3번 (4번째는 정지)
+        assertEquals(1 + StepExpect.MAX_RETRIES, runner.verifyChecks());
+        assertEquals(StepExpect.MAX_RETRIES, runner.verifyRetries());
     }
 
     @Test
@@ -201,6 +204,8 @@ public class MacroRunnerVerifyTest {
         assertEquals(3, sink.sent.size());
         assertEquals(1, probe.sampledAt.size()); // 기대값이 있는 1번 뒤만
         assertEquals(1, (int) probe.pointCounts.get(0));
+        assertEquals(1, runner.verifyChecks());
+        assertEquals(0, runner.verifyRetries());
     }
 
     @Test

@@ -60,14 +60,16 @@ public class LibraryActivity extends AppCompatActivity {
         if (savedInstanceState != null) exportId = savedInstanceState.getString("exportId");
 
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
-        toolbar.setNavigationOnClickListener(v -> finish());
         toolbar.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == R.id.menuImport) {
-                importLauncher.launch(new String[]{"application/json", "text/plain", "application/octet-stream"});
+            if (item.getItemId() == R.id.menuHelp) {
+                startActivity(new android.content.Intent(this, HelpActivity.class));
                 return true;
             }
             return false;
         });
+        findViewById(R.id.btnImport).setOnClickListener(v ->
+                importLauncher.launch(new String[]{"application/json", "text/plain", "application/octet-stream"}));
+        Tabs.attach(this, R.id.tabLibrary);
 
         RecyclerView list = findViewById(R.id.list);
         list.setLayoutManager(new LinearLayoutManager(this));
@@ -75,6 +77,7 @@ public class LibraryActivity extends AppCompatActivity {
         empty = findViewById(R.id.txtEmpty);
 
         findViewById(R.id.btnNew).setOnClickListener(v -> MacroDialogs.beforeSwitch(this, store, () -> {
+            cancelHomeRun();
             store.startNew();
             finish();
         }));
@@ -123,6 +126,7 @@ public class LibraryActivity extends AppCompatActivity {
             return;
         }
         MacroDialogs.beforeSwitch(this, store, () -> {
+            cancelHomeRun();
             Macro m = store.open(e.id);
             if (m == null) {
                 Toast.makeText(this, getString(R.string.import_failed, e.name), Toast.LENGTH_LONG).show();
@@ -132,6 +136,12 @@ public class LibraryActivity extends AppCompatActivity {
             Toast.makeText(this, getString(R.string.library_opened, m.name), Toast.LENGTH_SHORT).show();
             finish();
         });
+    }
+
+    /** 첫 화면 ▶ 실행을 누르고 3초 안에 다른 매크로를 열면 그 실행은 취소 */
+    private static void cancelHomeRun() {
+        MacroService s = MacroService.get();
+        if (s != null) s.cancelHomeRun();
     }
 
     private void duplicate(MacroStore.Entry e) {
@@ -341,17 +351,17 @@ public class LibraryActivity extends AppCompatActivity {
     private void showMenu(View anchor, MacroStore.Entry e) {
         PopupMenu menu = new PopupMenu(this, anchor, Gravity.END);
         Menu m = menu.getMenu();
+        // 순서: 불러오기 · 이름 바꾸기 · 복제 · 내보내기 · (다른 해상도면) 화면에 맞추기 · 삭제
         m.add(0, 1, 0, R.string.menu_open);
-        m.add(0, 2, 0, R.string.menu_duplicate);
         m.add(0, 3, 0, R.string.menu_rename);
+        m.add(0, 2, 0, R.string.menu_duplicate);
         m.add(0, 4, 0, R.string.menu_export);
-        m.add(0, 5, 0, R.string.menu_delete);
-        // 다른 해상도에서 만든 매크로면 "이 화면에 맞추기"
         Macro full = store.get(e.id);
         ScreenInfo screen = ScreenInfo.of(this);
         if (full != null && MacroScaler.differs(full, screen.width, screen.height)) {
             m.add(0, 6, 0, R.string.menu_fit);
         }
+        m.add(0, 5, 0, R.string.menu_delete);
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 6: fitToScreen(e); break;

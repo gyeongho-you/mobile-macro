@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 아래쪽 탭: 홈 / 내 매크로 / 설정 -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/tabHome"
+        android:icon="@drawable/ic_home"
+        android:title="@string/tab_home" />
+    <item
+        android:id="@+id/tabLibrary"
+        android:icon="@drawable/ic_list"
+        android:title="@string/tab_library" />
+    <item
+        android:id="@+id/tabSettings"
+        android:icon="@drawable/ic_settings"
+        android:title="@string/tab_settings" />
+</menu>

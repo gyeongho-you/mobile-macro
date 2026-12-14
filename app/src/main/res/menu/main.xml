@@ -6,13 +6,4 @@
         android:icon="@drawable/ic_help"
         android:title="@string/help_title"
         app:showAsAction="always" />
-    <item
-        android:id="@+id/menuVerify"
-        android:checkable="true"
-        android:title="@string/verify_feature"
-        app:showAsAction="never" />
-    <item
-        android:id="@+id/menuTouchTest"
-        android:title="@string/touch_test_title"
-        app:showAsAction="never" />
 </menu>

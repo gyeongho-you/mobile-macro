@@ -22,6 +22,27 @@ public class RunSettings {
 
     public static final int VERIFY_OFF = 0, VERIFY_LEARN = 1, VERIFY_CHECK = 2;
 
+    // ---- 학습 정보 (🎓 학습 창에 보임). 이 폰 화면에서 배운 기록이라 공유 파일에서는 지운다. ----
+    /** 학습 기록을 적용한 횟수 */
+    public int learnApplied;
+    /** 마지막으로 학습을 적용한 시각 (ms, 0 = 없음) */
+    public long lastLearnedAt;
+    /** 마지막 검사 실행이 끝난 시각 (ms, 0 = 없음) */
+    public long lastCheckAt;
+    /** 마지막 검사 실행에서 기대 화면이 달라 다시 실행한 횟수 */
+    public int lastCheckRetries;
+    /** 마지막 검사 실행이 기대 화면이 끝내 안 나와 정지로 끝났음 */
+    public boolean lastCheckFailed;
+
+    /** 학습 정보를 비운다 (학습 초기화·화면에 맞추기·공유) */
+    public void clearLearnStats() {
+        learnApplied = 0;
+        lastLearnedAt = 0;
+        lastCheckAt = 0;
+        lastCheckRetries = 0;
+        lastCheckFailed = false;
+    }
+
     public RunSettings copy() {
         RunSettings r = new RunSettings();
         r.loopCount = loopCount;
@@ -31,6 +52,11 @@ public class RunSettings {
         r.verifyMode = verifyMode;
         r.learnPixels = learnPixels;
         r.learnArea = learnArea != null ? learnArea.copy() : null;
+        r.learnApplied = learnApplied;
+        r.lastLearnedAt = lastLearnedAt;
+        r.lastCheckAt = lastCheckAt;
+        r.lastCheckRetries = lastCheckRetries;
+        r.lastCheckFailed = lastCheckFailed;
         return r;
     }
 
@@ -57,5 +83,9 @@ public class RunSettings {
         if (learnPixels == 0) learnPixels = StepExpect.DEFAULT_LEARN_PIXELS;
         learnPixels = Math.max(StepExpect.MIN_LEARN_PIXELS, Math.min(StepExpect.MAX_LEARN_PIXELS, learnPixels));
         if (verifyMode < VERIFY_OFF || verifyMode > VERIFY_CHECK) verifyMode = VERIFY_OFF;
+        learnApplied = Math.max(0, learnApplied);
+        lastLearnedAt = Math.max(0, lastLearnedAt);
+        lastCheckAt = Math.max(0, lastCheckAt);
+        lastCheckRetries = Math.max(0, lastCheckRetries);
     }
 }

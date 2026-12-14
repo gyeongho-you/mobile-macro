@@ -20,7 +20,8 @@
 
     <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -194,45 +195,36 @@
                                     android:textColor="?attr/colorOnSurfaceVariant" />
                             </LinearLayout>
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnEdit"
-                                style="@style/Widget.Material3.Button"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="@dimen/space_12"
-                                android:maxLines="1"
-                                android:text="@string/edit_start"
-                                app:icon="@drawable/ic_play"
-                                app:iconGravity="textStart" />
-
+                            <!-- 편집 시작 · ▶ 실행 (저장·새 매크로는 ⋮, 불러오기는 내 매크로 탭) -->
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_12"
                                 android:orientation="horizontal">
 
                                 <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnMacroLeft"
-                                    style="@style/Widget.Material3.Button.TonalButton"
+                                    android:id="@+id/btnEdit"
+                                    style="@style/Widget.Material3.Button"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:ellipsize="end"
                                     android:maxLines="1"
-                                    android:text="@string/btn_save_macro"
-                                    app:icon="@drawable/ic_save"
+                                    android:text="@string/edit_start"
+                                    app:icon="@drawable/ic_tap"
                                     app:iconGravity="textStart" />
 
                                 <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnLoad"
-                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    android:id="@+id/btnRun"
+                                    style="@style/Widget.Material3.Button.TonalButton"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="@dimen/space_8"
                                     android:layout_weight="1"
                                     android:ellipsize="end"
                                     android:maxLines="1"
-                                    android:text="@string/btn_load"
-                                    app:icon="@drawable/ic_folder"
+                                    android:text="@string/home_run"
+                                    app:icon="@drawable/ic_play"
                                     app:iconGravity="textStart" />
                             </LinearLayout>
                         </LinearLayout>
@@ -407,7 +399,7 @@
                             android:textAppearance="?attr/textAppearanceBodySmall"
                             android:textColor="?attr/colorOnSurfaceVariant" />
 
-                        <!-- 학습 및 정확도 향상 (⋮ 메뉴에서 켰을 때만) -->
+                        <!-- 학습 및 정확도 향상 (설정 탭에서 켰을 때만) -->
                         <LinearLayout
                             android:id="@+id/verifyBox"
                             android:layout_width="match_parent"
@@ -522,53 +514,6 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 도구: 로그, 가져오기, 내보내기 -->
-                <com.google.android.material.card.MaterialCardView
-                    style="@style/Widget.TapMacro.Card"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="@dimen/space_8">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/tools_title"
-                            android:textAppearance="?attr/textAppearanceTitleMedium" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnLog"
-                            style="@style/Widget.Material3.Button.TextButton.Icon"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/log_title"
-                            app:icon="@drawable/ic_list" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnDefaults"
-                            style="@style/Widget.Material3.Button.TextButton.Icon"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/defaults_button"
-                            app:icon="@drawable/ic_tune" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnKeys"
-                            style="@style/Widget.Material3.Button.TextButton.Icon"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/keys_title"
-                            app:icon="@drawable/ic_stop" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Widget.TapMacro.Card"
                     android:layout_width="match_parent"
@@ -598,16 +543,8 @@
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
+
+    <include layout="@layout/view_tabs" />
 </LinearLayout>
 
-    <!-- 오른쪽 아래 버전 -->
-    <TextView
-        android:id="@+id/versionText"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="@dimen/space_8"
-        android:importantForAccessibility="no"
-        android:textAppearance="?attr/textAppearanceLabelSmall"
-        android:textColor="?attr/colorOnSurfaceVariant" />
 </FrameLayout>

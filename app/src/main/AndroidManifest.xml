@@ -41,6 +41,26 @@
             android:name=".KeysActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ToolbarCustomizeActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".RunBarCustomizeActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".DisplayOptionsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".RunDefaultsActivity"
+            android:exported="false" />
+
         <!-- 화면을 돌려도 센 숫자가 그대로 남게 -->
         <activity
             android:name=".TouchTestActivity"

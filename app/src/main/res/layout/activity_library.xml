@@ -10,11 +10,44 @@
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        app:menu="@menu/library"
-        app:navigationContentDescription="@string/cancel"
-        app:navigationIcon="@drawable/ic_back"
-        app:title="@string/library_title"
+        app:menu="@menu/main"
+        app:title="@string/tab_library"
         app:titleTextAppearance="?attr/textAppearanceTitleLarge" />
+
+    <!-- + 새 매크로 · 가져오기 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/space_16"
+        android:paddingEnd="@dimen/space_16"
+        android:paddingBottom="@dimen/space_8">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnNew"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/btn_new_macro"
+            app:icon="@drawable/ic_add"
+            app:iconGravity="textStart" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnImport"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_8"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/library_import"
+            app:icon="@drawable/ic_folder"
+            app:iconGravity="textStart" />
+    </LinearLayout>
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -43,14 +76,5 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnNew"
-        style="@style/Widget.Material3.Button.TonalButton"
-        android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:layout_margin="@dimen/space_16"
-        android:maxLines="1"
-        android:text="@string/btn_new_macro"
-        app:icon="@drawable/ic_add"
-        app:iconGravity="textStart" />
+    <include layout="@layout/view_tabs" />
 </LinearLayout>

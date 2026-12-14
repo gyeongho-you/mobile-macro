@@ -30,6 +30,8 @@ public final class OverlayBar {
     private final LinearLayout rows;
     private LinearLayout row;
     private int buttonDp = 40;
+    private float textSp = 13;
+    private ImageView handle;
     private Runnable onMoved;
 
     public OverlayBar(Context context, WindowManager wm, int x, int y) {
@@ -63,6 +65,64 @@ public final class OverlayBar {
     /** 버튼 크기 (dp). 버튼을 넣기 전에 정한다. */
     public void setButtonSizeDp(int dp) {
         buttonDp = dp;
+        if (handle != null) {
+            handle.setLayoutParams(new LinearLayout.LayoutParams(Overlays.dp(context, Math.max(18, dp * 0.55f)),
+                    Overlays.dp(context, dp)));
+            int v = Overlays.dp(context, dp / 4f);
+            int p = Overlays.dp(context, 3);
+            handle.setPadding(p, v, p, v);
+        }
+    }
+
+    /** 글자 크기 (sp). 글자를 넣기 전에 정한다. */
+    public void setTextSizeSp(float sp) {
+        textSp = sp;
+    }
+
+    /**
+     * 창 크기를 지금 내용 크기로 고정한다 (WRAP_CONTENT면 화면 끝으로 옮길 때 시스템이 남은 폭에 맞춰
+     * 줄을 바꿔 세로로 길어지는 일이 있어서). maxWidth를 넘지 않는다.
+     */
+    public int[] fixSizeToContent(int maxWidth) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(maxWidth, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.UNSPECIFIED);
+        return fixSize(view.getMeasuredWidth(), view.getMeasuredHeight());
+    }
+
+    public int[] fixSize(int w, int h) {
+        params.width = w;
+        params.height = h;
+        if (Overlays.isAdded(view)) wm.updateViewLayout(view, params);
+        return new int[]{w, h};
+    }
+
+    /** 고정 크기 기준으로 화면 안에 들어오게 위치를 다시 맞춘다 */
+    public void clampIntoScreen() {
+        moveTo(params.x, params.y);
+    }
+
+    /** 손잡이와 막대 둘레 여백을 합한 폭 (버튼이 들어갈 수 없는 폭) */
+    public int frameWidthPx() {
+        int h = handle != null && handle.getLayoutParams() != null ? handle.getLayoutParams().width : 0;
+        return h + view.getPaddingLeft() + view.getPaddingRight();
+    }
+
+    /**
+     * 줄 나누기: 덩어리 폭(px)을 차례로 놓다가 줄에 안 들어가면 다음 줄로. 덩어리는 쪼개지 않는다.
+     * 줄에 처음 놓는 덩어리는 넘쳐도 그 줄에 둔다 (한 덩어리가 화면보다 넓은 일은 없게 부르는 쪽이 맞춤).
+     * @return i번째 덩어리 앞에서 줄을 바꾸면 true
+     */
+    public static boolean[] breaks(int[] widths, int available) {
+        boolean[] b = new boolean[widths.length];
+        int used = 0;
+        for (int i = 0; i < widths.length; i++) {
+            if (used > 0 && used + widths[i] > available) {
+                b[i] = true;
+                used = 0;
+            }
+            used += widths[i];
+        }
+        return b;
     }
 
     public int buttonSizePx() {
@@ -119,7 +179,7 @@ public final class OverlayBar {
     public android.widget.TextView addText() {
         android.widget.TextView t = new android.widget.TextView(context);
         t.setTextColor(ContextCompat.getColor(context, R.color.overlay_icon));
-        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSp);
         int p = Overlays.dp(context, 8);
         t.setPadding(p, 0, p, 0);
         t.setVisibility(View.GONE);
@@ -159,8 +219,9 @@ public final class OverlayBar {
     /** 위치를 옮긴다 (화면 밖으로는 나가지 않게) */
     public void moveTo(int x, int y) {
         ScreenInfo s = ScreenInfo.of(context);
-        params.x = Math.max(0, Math.min(s.width - Math.max(1, view.getWidth()), x));
-        params.y = Math.max(0, Math.min(s.height - Math.max(1, view.getHeight()), y));
+        int w = params.width > 0 ? params.width : view.getWidth(), h = params.height > 0 ? params.height : view.getHeight();
+        params.x = Math.max(0, Math.min(s.width - Math.max(1, w), x));
+        params.y = Math.max(0, Math.min(s.height - Math.max(1, h), y));
         if (Overlays.isAdded(view)) wm.updateViewLayout(view, params);
     }
 
@@ -190,7 +251,7 @@ public final class OverlayBar {
 
     @SuppressLint("ClickableViewAccessibility")
     private void addHandle() {
-        ImageView handle = new ImageView(context);
+        handle = new ImageView(context);
         int w = Overlays.dp(context, 22), h = Overlays.dp(context, 40);
         handle.setLayoutParams(new LinearLayout.LayoutParams(w, h));
         int p = Overlays.dp(context, 3);

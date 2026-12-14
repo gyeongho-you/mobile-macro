@@ -12,7 +12,6 @@ import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
 
-import com.tapmacro.DefaultsActivity;
 import com.tapmacro.DefaultsStore;
 import com.tapmacro.MacroDialogs;
 import com.tapmacro.MacroStore;
@@ -87,7 +86,6 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     private final StepDetailPanel detail;
     private final StepListPanel list;
     private final DisplayPanel display;
-    private final ToolbarCustomizePanel customize;
     private final EditHistory history = new EditHistory();
 
     private int selected = -1;
@@ -115,7 +113,6 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         markerParams = Overlays.fullScreen(screen.width, screen.height);
 
         toolbar = new OverlayBar(themed, wm, Overlays.dp(themed, 8), Overlays.dp(themed, 96));
-        toolbar.setButtonSizeDp(36);
 
         ghostHandle = new OverlayBar(themed, wm, 0, 0);
         ghostHandle.setButtonSizeDp(36);
@@ -138,7 +135,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         detail = new StepDetailPanel(themed, wm, this);
         list = new StepListPanel(themed, wm, this);
         display = new DisplayPanel(themed, wm, prefs, this::applyDisplay);
-        customize = new ToolbarCustomizePanel(themed, wm, prefs, this::buildToolbar);
+        learnPanel = new LearnPanel(themed, wm, this);
         history.reset(macro.steps);
         buildToolbar();
         markers.setAlpha(prefs.markerAlpha());
@@ -193,7 +190,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         detail.hide();
         list.hide();
         display.hide();
-        customize.hide();
+        learnPanel.hide();
         toolbar.hide();
         ghostHandle.hide();
         pinTools.hide();
@@ -276,7 +273,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             detail.hide();
             list.hide();
             display.hide();
-            customize.hide();
+            learnPanel.hide();
             toolbar.hide(); // 실행 중에는 조작 막대(일시정지·정지)만
             ghostHandle.hide();
         } else {
@@ -302,55 +299,52 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         markers.relayout();
         if (list.isShown()) list.show();
         if (display.isShown()) display.show();
+        if (learnPanel.isShown()) learnPanel.show();
         buildToolbar();
         applyTouch();
     }
 
     // ---- 툴바 ----
 
-    /** 툴바 버튼을 설정대로 다시 만든다. 화면 폭을 넘으면 다음 줄로. */
+    /**
+     * 툴바 버튼을 설정대로 다시 만든다.
+     * 줄 나누기는 막대가 지금 어디 있든 화면 전체 폭으로 정한다 (화면 끝으로 끌어도 줄이 바뀌지 않게).
+     * 창 크기는 내용 크기로 고정하고, 순서는 [꾸민 버튼들] [‹ 3번 ›] [▶ ⋯ ✕]: ✕는 항상 마지막 줄 끝.
+     */
     private void buildToolbar() {
-        toolbar.clearButtons();
         ScreenInfo screen = ScreenInfo.of(themed);
+        List<ToolbarItem> items = ToolbarLayout.visible(prefs.toolbar, com.tapmacro.VerifyPrefs.enabled(themed));
+        boolean chip = selected >= 0 && pinned < 0;
+        int chipWidth = chip ? ToolbarLayout.chipWidthPx(themed, prefs.toolbarSize,
+                themed.getString(R.string.selected_chip, selected + 1)) : 0;
+        ToolbarLayout.build(themed, toolbar, prefs.toolbarSize, items, screen.width, this::addToolbarButton,
+                chip ? this::addSelectionChip : null, chipWidth, () -> {
+                    ImageView run = toolbar.addButton(R.drawable.ic_play, themed.getString(R.string.bar_run), v -> runAll());
+                    run.setBackgroundResource(R.drawable.bg_overlay_active);
+                    toolbar.addButton(R.drawable.ic_more, themed.getString(R.string.more), this::showMoreMenu);
+                    // 편집 닫기는 꾸미기와 상관없이 항상 맨 끝
+                    toolbar.addButton(R.drawable.ic_close, themed.getString(R.string.bar_close), v -> close());
+                });
+        // WRAP_CONTENT면 화면 끝에서 시스템이 남은 폭에 맞춰 줄을 다시 나눈다: 크기를 고정하고 화면 안으로
+        toolbar.fixSizeToContent(screen.width);
+        toolbar.clampIntoScreen();
+    }
+
+    /** 일반 선택 표시: "‹ 3번 ›" (가운데를 누르면 선택 해제, 화살표로 이전·다음 단계) */
+    private void addSelectionChip() {
         int btn = toolbar.buttonSizePx();
-        int perRow = Math.max(4, (screen.width - Overlays.dp(themed, 40)) / btn);
-        int inRow = 0;
-        List<ToolbarItem> items = new ArrayList<>(prefs.toolbar);
-        items.remove(ToolbarItem.CLOSE); // 항상 맨 끝에 따로 둠
-        for (ToolbarItem t : items) {
-            if (inRow >= perRow) {
-                toolbar.newRow();
-                inRow = 0;
-            }
-            addToolbarButton(t);
-            inRow++;
-        }
-        if (inRow + 3 > perRow) {
-            toolbar.newRow();
-            inRow = 0;
-        }
-        ImageView run = toolbar.addButton(R.drawable.ic_play, themed.getString(R.string.bar_run), v -> runAll());
-        run.setBackgroundResource(R.drawable.bg_overlay_active);
-        toolbar.addButton(R.drawable.ic_more, themed.getString(R.string.more), this::showMoreMenu);
-        // 편집 닫기는 꾸미기와 상관없이 항상 맨 끝
-        toolbar.addButton(R.drawable.ic_close, themed.getString(R.string.bar_close), v -> close());
-        // 일반 선택 표시: "< 3번 ✕ >" (가운데를 누르면 선택 해제, 화살표로 이전·다음 단계)
-        if (selected >= 0 && pinned < 0) {
-            // ‹ 3번 ✕ › 는 버튼 약 4개 폭. 줄에 자리가 없으면 다음 줄로
-            if (inRow + 3 + 4 > perRow) toolbar.newRow();
-            ImageView prev = addStepArrow(toolbar, false, v -> stepSelection(-1));
-            prev.setAlpha(selected > 0 ? 1f : 0.35f);
-            TextView chip = toolbar.addText();
-            chip.setVisibility(View.VISIBLE);
-            chip.setText(themed.getString(R.string.selected_chip, selected + 1));
-            chip.setMinHeight(btn);
-            chip.setGravity(Gravity.CENTER);
-            chip.setBackgroundResource(R.drawable.bg_overlay_active);
-            chip.setContentDescription(themed.getString(R.string.selection_clear));
-            chip.setOnClickListener(v -> select(-1));
-            ImageView next = addStepArrow(toolbar, true, v -> stepSelection(1));
-            next.setAlpha(selected < macro.steps.size() - 1 ? 1f : 0.35f);
-        }
+        ImageView prev = addStepArrow(toolbar, false, v -> stepSelection(-1));
+        prev.setAlpha(selected > 0 ? 1f : 0.35f);
+        TextView chip = toolbar.addText();
+        chip.setVisibility(View.VISIBLE);
+        chip.setText(themed.getString(R.string.selected_chip, selected + 1));
+        chip.setMinHeight(btn);
+        chip.setGravity(Gravity.CENTER);
+        chip.setBackgroundResource(R.drawable.bg_overlay_active);
+        chip.setContentDescription(themed.getString(R.string.selection_clear));
+        chip.setOnClickListener(v -> select(-1));
+        ImageView next = addStepArrow(toolbar, true, v -> stepSelection(1));
+        next.setAlpha(selected < macro.steps.size() - 1 ? 1f : 0.35f);
     }
 
     /** 이전·다음 단계 버튼 (오른쪽 화살표 아이콘을 돌려 쓴다) */
@@ -370,7 +364,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     }
 
     private void addToolbarButton(ToolbarItem t) {
-        String label = themed.getString(ToolbarCustomizePanel.label(t));
+        String label = themed.getString(ToolbarIcons.label(t));
         switch (t) {
             case ADD_TAP:
                 toolbar.addButton(R.drawable.ic_tap, label, v -> addStep(StepType.TAP));
@@ -423,9 +417,11 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             case SAVE:
                 toolbar.addButton(R.drawable.ic_save, label, v -> saveToLibrary());
                 break;
-            case DEFAULTS:
-                toolbar.addButton(R.drawable.ic_tune, label, v -> openDefaults());
+            case LEARN: {
+                ImageView b = toolbar.addButton(R.drawable.ic_school, label, v -> toggleLearnPanel());
+                toolbar.setActive(b, learnPanel.isShown());
                 break;
+            }
             case CLEAR_ALL:
                 toolbar.addButton(R.drawable.ic_clear_all, label, v -> confirmClearAll());
                 break;
@@ -435,8 +431,10 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         }
     }
 
-    /** ⋯ 메뉴: 툴바에서 뺀 것까지 모든 기능 */
-    /** ⋯ 메뉴: 툴바에서 뺀 것까지 모든 기능 (오버레이에서는 PopupMenu가 화면 밖으로 밀려서 직접 그린 창) */
+    /**
+     * ⋯ 메뉴 (오버레이에서는 PopupMenu가 화면 밖으로 밀려서 직접 그린 창).
+     * 터치 모드와 🎓 학습은 툴바 버튼이 본래 자리라서, 툴바 꾸미기에서 뺐을 때만 여기에 나온다 (못 바꾸게 되는 일이 없게).
+     */
     private void showMoreMenu(View anchor) {
         if (moreMenu != null && moreMenu.isShown()) {
             moreMenu.dismiss();
@@ -448,21 +446,17 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         m.add(themed.getString(R.string.bar_undo), false, history.canUndo(), this::undo);
         m.add(themed.getString(R.string.bar_redo), false, history.canRedo(), this::redo);
         m.divider();
-        m.add(themed.getString(R.string.touch_markers), prefs.touchMode == TouchMode.MARKERS, true, () -> setTouchMode(TouchMode.MARKERS));
-        m.add(themed.getString(R.string.touch_screen), prefs.touchMode == TouchMode.SCREEN, true, () -> setTouchMode(TouchMode.SCREEN));
         m.add(themed.getString(R.string.bar_hide_markers), hideMarkers, true, () -> setHideMarkers(!hideMarkers));
         m.add(themed.getString(R.string.bar_ghost), this::toggleGhostFromMenu);
-        m.divider();
-        m.add(themed.getString(R.string.bar_display), this::toggleDisplay);
-        m.add(themed.getString(R.string.customize_title), () -> {
-            list.hide();
-            display.hide();
-            customize.show();
-        });
-        m.add(themed.getString(R.string.bar_defaults), this::openDefaults);
-        if (com.tapmacro.VerifyPrefs.enabled(themed)) {
-            m.add(themed.getString(R.string.area_menu_macro), this::pickMacroLearnArea);
+        m.add(themed.getString(R.string.bar_display_quick), this::toggleDisplay);
+        if (!prefs.toolbar.contains(ToolbarItem.TOUCH_MODE)) {
+            m.add(themed.getString(R.string.touch_markers), prefs.touchMode == TouchMode.MARKERS, true, () -> setTouchMode(TouchMode.MARKERS));
+            m.add(themed.getString(R.string.touch_screen), prefs.touchMode == TouchMode.SCREEN, true, () -> setTouchMode(TouchMode.SCREEN));
         }
+        if (!prefs.toolbar.contains(ToolbarItem.LEARN) && com.tapmacro.VerifyPrefs.enabled(themed)) {
+            m.add(themed.getString(R.string.learn_panel_title), this::toggleLearnPanel);
+        }
+        m.divider();
         m.add(themed.getString(R.string.bar_save), this::saveToLibrary);
         m.divider();
         m.add(themed.getString(R.string.bar_clear_all), this::confirmClearAll);
@@ -602,9 +596,50 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         buildToolbar();
     }
 
-    private void openDefaults() {
-        Intent i = new Intent(themed, DefaultsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        themed.startActivity(i);
+    // ---- 🎓 학습 창 ----
+
+    private final LearnPanel learnPanel;
+
+    private void toggleLearnPanel() {
+        if (learnPanel.isShown()) learnPanel.hide();
+        else {
+            list.hide();
+            display.hide();
+            learnPanel.show();
+        }
+        buildToolbar();
+    }
+
+    /** 학습 창이 닫혔을 때 툴바의 🎓 켜짐 표시를 끈다 */
+    void onLearnPanelClosed() {
+        if (open) buildToolbar();
+    }
+
+    Macro learnMacro() {
+        return macro;
+    }
+
+    void setVerifyMode(int mode) {
+        macro.run.verifyMode = mode;
+        saveNow();
+    }
+
+    void pickLearnAreaFromPanel() {
+        learnPanel.hide();
+        pickMacroLearnArea();
+    }
+
+    void showStepsFromPanel() {
+        learnPanel.hide();
+        if (!list.isShown()) toggleList();
+    }
+
+    void confirmResetLearningFromPanel() {
+        MacroDialogs.confirm(themed, true, themed.getString(R.string.verify_reset_all),
+                themed.getString(R.string.verify_reset_all_message), R.string.verify_reset_all,
+                () -> {
+                    if (open) resetLearning(null);
+                });
     }
 
     // ---- 고정 선택 ----
@@ -675,7 +710,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         detail.hide();
         list.hide();
         display.hide();
-        customize.hide();
+        learnPanel.hide();
         toolbar.hide();
         ghostHandle.hide();
         markers.setVisibility(View.INVISIBLE);
@@ -859,7 +894,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         if (list.isShown()) list.hide();
         else {
             display.hide();
-            customize.hide();
+            learnPanel.hide();
             list.show();
         }
     }
@@ -868,13 +903,20 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         if (display.isShown()) display.hide();
         else {
             list.hide();
-            customize.hide();
+            learnPanel.hide();
             display.show();
         }
     }
 
     private void runAll() {
         runFrom(0);
+    }
+
+    /** 첫 화면의 ▶ 실행 (편집기가 열려 있을 때). 녹화·스포이드·범위 그리기 중이면 하지 않고 false. */
+    public boolean runFromStart() {
+        if (recording != null || eyedropperSession != null || areaSession != null || running) return false;
+        runAll();
+        return true;
     }
 
     /** index번부터 실행 (반복할 때는 실행 설정대로 1번부터 다시) */
@@ -909,7 +951,10 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     /** 학습 기록을 지금 매크로에 더하고 저장한다. */
     public int[] applyLearning(com.tapmacro.engine.LearnSession s) {
         int[] r = s.applyTo(macro.steps, s.learnPixels, s.learnArea);
+        macro.run.learnApplied++;
+        macro.run.lastLearnedAt = System.currentTimeMillis();
         closeStaleDetail();
+        if (learnPanel != null && learnPanel.isShown()) learnPanel.refresh();
         onStepsChanged();
         saveNow();
         return r;
@@ -920,9 +965,31 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         for (Step s : macro.steps) {
             if (s.expect != null && (stepId == null || stepId.equals(s.id))) s.expect.resetLearned();
         }
-        if (stepId == null) closeStaleDetail();
+        if (stepId == null) {
+            closeStaleDetail();
+            macro.run.clearLearnStats();
+        }
+        if (learnPanel != null && learnPanel.isShown()) learnPanel.refresh();
         onStepsChanged();
         saveNow();
+    }
+
+    /** 검사 실행 결과를 학습 정보에 적는다 */
+    public void recordCheck(boolean failed, int retries) {
+        macro.run.lastCheckAt = System.currentTimeMillis();
+        macro.run.lastCheckFailed = failed;
+        macro.run.lastCheckRetries = retries;
+        saveNow();
+        if (learnPanel != null && learnPanel.isShown()) learnPanel.refresh();
+    }
+
+    /** 앱 설정에서 바꾼 툴바·표시 옵션을 바로 반영한다 */
+    public void reloadPrefs(OverlayPrefs fresh) {
+        prefs.copyFrom(fresh);
+        if (!com.tapmacro.VerifyPrefs.enabled(themed)) learnPanel.hide();
+        display.refill();
+        applyDisplay();
+        buildToolbar();
     }
 
     /** 첫 화면의 "학습·검사 제외 단계": 고른 위치만 제외, 나머지는 제외를 푼다 */

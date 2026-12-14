@@ -116,7 +116,6 @@
     <string name="battery_desc">핸드폰이 배터리를 아끼려고 실행 중인 매크로를 멈출 수 있어요. 오래 돌릴 거라면 허용해 두세요.</string>
     <string name="battery_allow">허용하기</string>
     <string name="battery_later">안 함</string>
-    <string name="tools_title">도구</string>
     <string name="log_title">실행 로그</string>
     <string name="log_save">파일로 저장</string>
     <string name="log_clear">비우기</string>
@@ -219,7 +218,6 @@
     <string name="macro_detail_empty">단계 0개</string>
     <string name="macro_detail">단계 %1$d개 · 마지막 수정 %2$s</string>
     <string name="btn_save_macro">저장</string>
-    <string name="btn_load">불러오기</string>
     <string name="btn_new_macro">새 매크로</string>
     <string name="more">더 보기</string>
     <string name="menu_open">불러오기</string>
@@ -227,7 +225,6 @@
     <string name="menu_rename">이름 바꾸기</string>
     <string name="menu_duplicate">복제</string>
     <string name="menu_export">내보내기</string>
-    <string name="menu_defaults">기본 설정</string>
     <string name="menu_delete">삭제</string>
     <string name="run_settings_sub">이 매크로에 저장됨</string>
     <string name="run_menu_reset">기본값으로 되돌리기</string>
@@ -249,7 +246,6 @@
     <string name="discard_title">지금 매크로를 버릴까요?</string>
     <string name="discard_msg">지금 매크로는 저장하지 않았어요 (단계 %1$d개). 버리고 바꿀까요?</string>
     <string name="discard_ok">버리고 바꾸기</string>
-    <string name="library_title">내 매크로</string>
     <string name="library_import">가져오기</string>
     <string name="library_empty">저장한 매크로가 없어요.
 첫 화면에서 편집한 뒤 저장하거나, 가져오기로 .json 파일을 추가하세요.</string>
@@ -289,7 +285,6 @@
     <string name="fit_close_editor">편집 중인 매크로예요. 편집기를 닫은 뒤 다시 해 주세요.</string>
     <string name="menu_fit">이 화면에 맞추기</string>
     <string name="unit_ms_hint">1000ms = 1초</string>
-    <string name="version_label">v%1$s</string>
     <string name="touch_test_title">터치 테스트</string>
     <string name="touch_test_reset">초기화</string>
     <string name="touch_test_exit">나가기</string>
@@ -329,9 +324,8 @@
     <string name="clear_all_title">전체 삭제</string>
     <string name="clear_all_msg">단계 %1$d개를 모두 지울까요? 되돌리기로 살릴 수 있어요.</string>
     <string name="customize_title">툴바 꾸미기</string>
-    <string name="customize_desc">켜고 끄고, 손잡이를 끌어 순서를 바꿔요. ▶ 실행, ⋯ 메뉴, ✕ 닫기는 항상 있고, 뺀 기능도 ⋯ 메뉴에 남아요.</string>
+    <string name="customize_desc">눌러서 켜고 끄고, ≡를 끌어 순서를 바꿔요. ▶ 실행, ⋯ 메뉴, ✕ 닫기는 항상 있어요.</string>
     <string name="step_type">종류</string>
-    <string name="defaults_button">기본 설정</string>
     <string name="control_bar_covers">막대 밑에 매크로가 누르는 점이 있어서 옮겼어요.</string>
     <!-- 실행 중 키 -->
     <string name="keys_title">실행 중 키</string>
@@ -350,7 +344,7 @@
     <string name="key_media_button">재생·일시정지 버튼</string>
     <!-- 학습 및 정확도 향상 -->
     <string name="verify_feature">학습 및 정확도 향상</string>
-    <string name="verify_on_toast">학습 및 정확도 향상을 켰어요. 실행 설정 카드에서 매크로마다 학습·검사를 고르세요.</string>
+    <string name="verify_on_toast">학습 및 정확도 향상을 켰어요. 홈의 실행 설정이나 편집 툴바의 🎓에서 매크로마다 학습·검사를 고르세요.</string>
     <string name="verify_off_toast">학습 및 정확도 향상을 껐어요</string>
     <string name="verify_off">끔</string>
     <string name="verify_learn">학습</string>
@@ -402,7 +396,6 @@
     <string name="f_learn_pixels">단계당 학습 점 수</string>
     <string name="f_learn_pixels_help">4~64, 기본 12. 늘리면 다음 학습 때 새 점을 채우고, 줄이면 믿을 만한 점부터 써요.</string>
     <string name="unit_points">개</string>
-    <string name="area_menu_macro">학습 범위 (매크로 전체)</string>
     <string name="area_title_macro">매크로 전체 학습 범위를 그리세요. 학습 점은 이 안에서만 뽑아요.</string>
     <string name="area_title_step">이 단계만 볼 범위를 그리세요. 이 단계는 매크로 범위 대신 이 범위를 써요.</string>
     <string name="area_full">화면 전체</string>
@@ -415,6 +408,78 @@
     <string name="area_step_own">학습 범위: 이 단계만 %1$s</string>
     <string name="area_step_set">이 단계 범위 정하기</string>
     <string name="area_step_clear">매크로 범위로</string>
-    <string name="verify_area_macro">학습 범위: %1$s · 편집 화면 ⋯ 메뉴에서 바꿔요</string>
+    <string name="verify_area_macro">학습 범위: %1$s · 편집 툴바의 🎓 학습에서 바꿔요</string>
     <string name="expect_delete">기대 픽셀 지우기</string>
+    <!-- 0.3.15 화면 개편: 탭, 설정, 꾸미기, 학습 창 -->
+    <string name="tab_home">홈</string>
+    <string name="tab_library">내 매크로</string>
+    <string name="tab_settings">설정</string>
+    <string name="home_run">실행</string>
+    <string name="home_run_soon">%1$d초 뒤에 실행해요. 그동안 매크로를 걸 화면을 여세요. 실행 막대의 ⏹로 멈춰요.</string>
+    <string name="home_run_skipped">편집기에서 녹화·스포이드·범위 그리기 중이라 실행하지 않았어요</string>
+    <string name="home_run_busy">이미 실행 중이에요</string>
+    <string name="bar_display_quick">표시 옵션 (빠른 조절)</string>
+    <string name="bar_learn">학습</string>
+    <string name="bar_learn_note">%1$s (학습 기능을 켰을 때만 보여요)</string>
+    <string name="bar_size_title">두께</string>
+    <string name="bar_size_label">두께: %1$s (%2$ddp)</string>
+    <string name="bar_size_xs">매우 작게</string>
+    <string name="bar_size_s">작게</string>
+    <string name="bar_size_m">보통</string>
+    <string name="bar_size_l">크게</string>
+    <string name="bar_size_xl">매우 크게</string>
+    <string name="bar_example">예시</string>
+    <string name="customize_buttons">툴바에 둘 버튼</string>
+    <string name="customize_example_hint">이 폰 화면 폭 기준이에요. 한 줄에 안 들어가면 다음 줄로 접히고, ✕ 닫기는 항상 마지막 줄 끝에 있어요.</string>
+    <string name="runbar_title">실행 막대 꾸미기</string>
+    <string name="runbar_show">오른쪽에 보일 것</string>
+    <string name="runbar_progress">진행 (단계 5/14 · 반복 2/3)</string>
+    <string name="runbar_mode">모드 (학습·검사로 실행할 때만)</string>
+    <string name="runbar_progress_bar">진행 줄</string>
+    <string name="runbar_time">지난 시간 / 예상 총 시간</string>
+    <string name="runbar_wait">색 대기 남은 초 (색 대기 단계에서만)</string>
+    <string name="runbar_fixed">⏸ 일시정지와 ⏹ 정지는 끌 수 없어요. 켠 글자가 들어갈 빈자리가 없으면 실행할 때 잠시 글자를 숨기고 버튼만 남겨요.</string>
+    <string name="runbar_example_hint">학습 모드로 반복 실행 중인 예시예요.</string>
+    <string name="run_defaults_title">실행 설정 기본값</string>
+    <string name="run_defaults_desc">새 매크로가 이 값으로 시작해요. 이미 있는 매크로는 바뀌지 않아요.</string>
+    <string name="set_section_bars">툴바·마커</string>
+    <string name="set_section_defaults">새 매크로 기본값</string>
+    <string name="set_section_controls">조작</string>
+    <string name="set_section_learning">학습</string>
+    <string name="set_section_tools">도구</string>
+    <string name="set_section_info">정보</string>
+    <string name="set_customize_sub">두께, 버튼 켜기·순서</string>
+    <string name="set_runbar_sub">두께, 단계·시간·대기 초 보이기</string>
+    <string name="set_display_sub">마커 진하기, 툴바·목록 투명도, 실행 중 마커</string>
+    <string name="set_run_defaults_sub">끝나면, 시간 제한, 화면 어둡게, 빠른 연타 묶음</string>
+    <string name="set_step_defaults_sub">새로 넣는 탭·스와이프 단계의 값</string>
+    <string name="set_record_pass_sub">녹화하면서 누른 것을 앱에도 바로 보내요</string>
+    <string name="set_verify_sub">켜면 홈과 편집 툴바(🎓)에서 매크로마다 학습·검사를 골라요</string>
+    <string name="set_perf_sub">실행 중 CPU·메모리·배터리를 로그에 남겨요</string>
+    <string name="set_setup_again">권한·배터리 다시 설정</string>
+    <string name="set_setup_again_sub">접근성, 배터리 최적화 예외, 앱 정보</string>
+    <string name="set_setup_again_msg">열 설정을 고르세요. 홈의 배터리 안내도 다시 보여요.</string>
+    <string name="set_open_accessibility">접근성 설정 열기</string>
+    <string name="set_open_battery">배터리 최적화 예외</string>
+    <string name="set_open_app_info">앱 정보 열기</string>
+    <string name="set_version">버전</string>
+    <string name="set_version_value">%1$s</string>
+    <string name="learn_panel_title">🎓 학습</string>
+    <string name="learn_mode_desc_off">이 매크로는 학습·검사 없이 실행해요.</string>
+    <string name="learn_mode_desc_learn">실행하면 단계마다 화면을 배워요. 끝나면 적용할지 물어봐요.</string>
+    <string name="learn_mode_desc_check">실행 중 배운 화면과 다르면 그 단계를 다시 실행해요.</string>
+    <string name="learn_area_title">학습 범위 (매크로 전체)</string>
+    <string name="learn_area_pick">범위 정하기</string>
+    <string name="learn_info_title">이 매크로의 학습 정보</string>
+    <string name="learn_info_applied">적용한 학습 %1$d번</string>
+    <string name="learn_info_last">마지막 학습 %1$s</string>
+    <string name="learn_info_never">아직 학습을 적용하지 않았어요</string>
+    <string name="learn_info_ready">검사 준비된 단계 %1$d / %2$d</string>
+    <string name="learn_info_points">확정된 점 %1$d개 (단계당 %2$d)</string>
+    <string name="learn_info_check_none">지난 검사: 없음</string>
+    <string name="learn_info_check_ok">지난 검사 %1$s: 통과</string>
+    <string name="learn_info_check_retried">지난 검사 %1$s: 다시 실행 %2$d번</string>
+    <string name="learn_info_check_failed">지난 검사 %1$s: 화면이 계속 달라 정지</string>
+    <string name="learn_show_steps">단계별로 보기</string>
+    <string name="learn_reset">학습 초기화</string>
 </resources>

@@ -111,6 +111,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
 
     private void shutdown() {
         instance = null;
+        homeRunHandler.removeCallbacks(homeRun);
         if (runner != null) runner.stop();
         closeEditor();
         pendingMacro = null;
@@ -162,6 +163,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         if (editor != null) editor.onScreenChanged();
+        if (overlay != null) overlay.onScreenChanged();
     }
 
     // ---- 외부(MainActivity 등)에서 쓰는 API ----
@@ -248,6 +250,19 @@ public class MacroService extends AccessibilityService implements GestureSink {
         return editor != null && editor.isOpen();
     }
 
+    /** 이번 실행의 학습·검사 모드 (끝났을 때 검사 결과를 매크로에 적기 위해) */
+    private int runVerifyMode;
+
+    /**
+     * 앱 설정에서 툴바·실행 막대 꾸미기, 표시 옵션, 학습 기능 켜기를 바꿨을 때.
+     * 떠 있는 툴바·실행 막대에 바로 반영한다.
+     */
+    public void reloadOverlayPrefs() {
+        com.tapmacro.editor.OverlayPrefs p = com.tapmacro.editor.OverlayPrefs.load(this);
+        if (editor != null && editor.isOpen()) editor.reloadPrefs(p);
+        if (overlay != null) overlay.applyPrefs(p);
+    }
+
     /** 조작 막대의 진행 표시용: 실행 구간과 지금 회차 */
     private int runFirst, runTotal = 1, runLoop = 1, runLoopCount = 1;
     /** 진행 막대의 총 시간 어림 */
@@ -264,12 +279,8 @@ public class MacroService extends AccessibilityService implements GestureSink {
         if (!VerifyPrefs.enabled(this)) options.verifyMode = com.tapmacro.model.RunSettings.VERIFY_OFF;
         if (overlay != null) overlay.setRunShape(runTotal, options.loopCount, runEstimate.hasWait);
         // 시작 안내 토스트는 띄우지 않는다: 학습·검사 화면에 함께 찍힐 수 있다. 모드는 실행 막대에 보인다.
-        if (overlay != null) {
-            overlay.setModeLabel(options.verifyMode == com.tapmacro.model.RunSettings.VERIFY_LEARN
-                    ? getString(R.string.verify_learn_short)
-                    : options.verifyMode == com.tapmacro.model.RunSettings.VERIFY_CHECK
-                    ? getString(R.string.verify_check_short) : "");
-        }
+        if (overlay != null) overlay.setMode(options.verifyMode);
+        runVerifyMode = options.verifyMode;
         // Android 10 이하에서 색 대기가 있거나 학습·검사 모드면 먼저 화면 캡처 동의를 받는다
         boolean needsScreen = hasWaitStep(macro, options)
                 || options.verifyMode != com.tapmacro.model.RunSettings.VERIFY_OFF;
@@ -365,6 +376,45 @@ public class MacroService extends AccessibilityService implements GestureSink {
     };
 
     /** 편집기가 들고 있는 매크로를 바로 저장 (내보내기 전 등) */
+    private final android.os.Handler homeRunHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable homeRun = this::runCurrentNow;
+
+    /**
+     * 첫 화면의 ▶ 실행: delayMs 뒤에 지금 매크로를 실행 설정대로 처음부터 실행한다
+     * (그동안 사용자가 매크로를 걸 화면을 연다). 이미 실행 중이거나 단계가 없으면 알리고 false.
+     */
+    public boolean runCurrentLater(long delayMs) {
+        if (runner.isActive()) {
+            Toast.makeText(this, R.string.home_run_busy, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if (editor != null) editor.flushPending();
+        Macro m = new MacroStore(this, new DefaultsStore(this)).loadCurrent();
+        if (m.steps.isEmpty()) {
+            Toast.makeText(this, R.string.run_empty, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        homeRunHandler.removeCallbacks(homeRun);
+        homeRunHandler.postDelayed(homeRun, delayMs);
+        return true;
+    }
+
+    /** 기다리던 ▶ 실행을 취소 (첫 화면으로 돌아왔거나, 편집을 열었거나, 다른 매크로를 열었을 때) */
+    public void cancelHomeRun() {
+        homeRunHandler.removeCallbacks(homeRun);
+    }
+
+    private void runCurrentNow() {
+        if (runner.isActive()) return;
+        if (editor != null && editor.isOpen()) {
+            if (!editor.runFromStart()) Toast.makeText(this, R.string.home_run_skipped, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Macro m = new MacroStore(this, new DefaultsStore(this)).loadCurrent();
+        if (m.steps.isEmpty()) return;
+        startMacro(m, RunPrefs.options(m.run, m.steps.size()));
+    }
+
     public void flushEditor() {
         if (editor != null) editor.flushPending();
     }
@@ -505,6 +555,9 @@ public class MacroService extends AccessibilityService implements GestureSink {
             if (msg != 0) Toast.makeText(MacroService.this, msg, Toast.LENGTH_LONG).show();
             PerfMonitor.get(MacroService.this).stop(reason.name());
             if (uiListener != null) uiListener.onFinished(reason);
+            if (runVerifyMode == com.tapmacro.model.RunSettings.VERIFY_CHECK && runner.verifyChecks() > 0) {
+                recordCheck(reason == MacroRunner.EndReason.VERIFY_FAILED, runner.verifyRetries());
+            }
             com.tapmacro.engine.LearnSession learned = runner.takeLearnSession();
             if (learned != null) log("학습 기록: " + learned.summary());
             if (learned != null && !learned.isEmpty()) offerLearning(learned);
@@ -552,6 +605,8 @@ public class MacroService extends AccessibilityService implements GestureSink {
             MacroStore store = new MacroStore(this, new DefaultsStore(this));
             Macro m = store.loadCurrent();
             r = s.applyTo(m.steps, s.learnPixels, s.learnArea);
+            m.run.learnApplied++;
+            m.run.lastLearnedAt = System.currentTimeMillis();
             store.saveCurrent(m);
         }
         log("학습 적용: 새로 검사 가능 " + r[0] + "단계, 검사 가능 " + r[1] + "단계");
@@ -563,6 +618,20 @@ public class MacroService extends AccessibilityService implements GestureSink {
             msg += "\n" + getString(R.string.learn_unstable, which);
         }
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+    }
+
+    /** 검사 실행 결과를 지금 매크로의 학습 정보에 적는다 */
+    private void recordCheck(boolean failed, int retries) {
+        if (editor != null && editor.isOpen()) {
+            editor.recordCheck(failed, retries);
+            return;
+        }
+        MacroStore store = new MacroStore(this, new DefaultsStore(this));
+        Macro m = store.loadCurrent();
+        m.run.lastCheckAt = System.currentTimeMillis();
+        m.run.lastCheckFailed = failed;
+        m.run.lastCheckRetries = retries;
+        store.saveCurrent(m);
     }
 
     private void log(String message) {

@@ -80,6 +80,17 @@ public class MacroRunner {
     private boolean verifyShotInFlight;
     /** 방금 마친 탭·스와이프 단계 위치 (학습·검사 찍기 대상). 없으면 -1. */
     private int lastDone = -1;
+    /** 이번 실행에서 검사한 횟수와, 기대 화면이 달라 다시 실행·이동한 횟수 (🎓 학습 창의 "지난 검사") */
+    private int verifyChecks, verifyRetries;
+
+    public int verifyChecks() {
+        return verifyChecks;
+    }
+
+    public int verifyRetries() {
+        return verifyRetries;
+    }
+
     /** 단계 위치 → 기대 화면 연속 실패 수 */
     private final java.util.Map<Integer, Integer> verifyFails = new java.util.HashMap<>();
     /** 예약된(아직 찍지 않은) 학습·검사 찍기의 대상 단계. 없으면 -1. 일시정지하면 남은 시간을 보관했다가 이어하기 때 다시 예약. */
@@ -227,6 +238,8 @@ public class MacroRunner {
         verifyFails.clear();
         resetShotState();
         resumeAnnouncedLoop = false;
+        verifyChecks = 0;
+        verifyRetries = 0;
         learnSession = opts.verifyMode == com.tapmacro.model.RunSettings.VERIFY_LEARN ? new LearnSession() : null;
         if (learnSession != null) {
             learnSession.learnPixels = opts.learnPixels;
@@ -557,6 +570,7 @@ public class MacroRunner {
             if (com.tapmacro.model.StepExpect.close(argb[i], checked.get(i).color,
                     com.tapmacro.model.StepExpect.TOLERANCE)) ok++;
         }
+        verifyChecks++;
         if (com.tapmacro.model.StepExpect.passes(checked, argb)) {
             verifyFails.remove(done);
             releaseGate();
@@ -597,6 +611,7 @@ public class MacroRunner {
                 + com.tapmacro.model.StepExpect.MAX_RETRIES + ")");
         // 마지막 단계 뒤에 찍었으면 이미 다음 회차로 넘어가 셌다. 되돌아간 단계를 마치고 구간 끝을 넘을 때 또 세지 않는다.
         if (wrapped) resumeAnnouncedLoop = true;
+        verifyRetries++;
         jumpTo(target);
     }
 

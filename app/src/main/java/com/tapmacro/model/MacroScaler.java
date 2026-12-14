@@ -35,6 +35,7 @@ public final class MacroScaler {
             if (s.expect != null) s.expect.resetLearned();
         }
         if (m.run != null && m.run.verifyMode == RunSettings.VERIFY_CHECK) m.run.verifyMode = RunSettings.VERIFY_OFF;
+        if (m.run != null) m.run.clearLearnStats();
     }
 
     public static void fit(Macro m, int screenW, int screenH) {

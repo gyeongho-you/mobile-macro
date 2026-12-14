@@ -44,7 +44,10 @@ public final class MacroJson {
                 if (s.expect.isEmpty() && s.expect.onFail == StepExpect.OnFail.RETRY) s.expect = null;
             }
         }
-        if (macro.run != null) macro.run.verifyMode = RunSettings.VERIFY_OFF;
+        if (macro.run != null) {
+            macro.run.verifyMode = RunSettings.VERIFY_OFF;
+            macro.run.clearLearnStats();
+        }
     }
 
     /**

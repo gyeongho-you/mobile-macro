@@ -44,7 +44,7 @@ public class MainActivity extends AppCompatActivity {
     private StepCard stepRestricted;
     private StepCard stepAccessibility;
     private TextView macroName, macroStatus, macroSummary;
-    private MaterialButton btnEdit, btnMacroLeft;
+    private MaterialButton btnEdit;
 
     private MacroStore store;
     /** 화면에 보이는 매크로 (renderMain에서 다시 읽음) */
@@ -62,21 +62,8 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(new Intent(this, HelpActivity.class));
                 return true;
             }
-            if (item.getItemId() == R.id.menuVerify) {
-                boolean on = !VerifyPrefs.enabled(this);
-                VerifyPrefs.setEnabled(this, on);
-                item.setChecked(on);
-                renderVerify();
-                Toast.makeText(this, on ? R.string.verify_on_toast : R.string.verify_off_toast, Toast.LENGTH_SHORT).show();
-                return true;
-            }
-            if (item.getItemId() == R.id.menuTouchTest) {
-                startActivity(new Intent(this, TouchTestActivity.class));
-                return true;
-            }
             return false;
         });
-        ((android.widget.TextView) findViewById(R.id.versionText)).setText(getString(R.string.version_label, versionName()));
         setupSection = findViewById(R.id.setupSection);
         mainSection = findViewById(R.id.mainSection);
         setupBanner = findViewById(R.id.setupBanner);
@@ -86,28 +73,18 @@ public class MainActivity extends AppCompatActivity {
         macroStatus = findViewById(R.id.txtMacroStatus);
         macroSummary = findViewById(R.id.txtMacroSummary);
         btnEdit = findViewById(R.id.btnEdit);
-        btnMacroLeft = findViewById(R.id.btnMacroLeft);
 
         stepRestricted.action.setOnClickListener(v -> startActivity(SetupState.appDetailsIntent(this)));
         stepAccessibility.action.setOnClickListener(v -> startActivity(SetupState.accessibilitySettingsIntent()));
 
         btnEdit.setOnClickListener(v -> toggleEditor());
-        btnMacroLeft.setOnClickListener(v -> {
-            if (linked) newMacro();
-            else saveAs();
-        });
-        findViewById(R.id.btnLoad).setOnClickListener(v -> {
-            saveRunSettings();
-            startActivity(new Intent(this, LibraryActivity.class));
-        });
+        findViewById(R.id.btnRun).setOnClickListener(v -> runFromHome());
         findViewById(R.id.btnMacroMore).setOnClickListener(this::showMacroMenu);
         findViewById(R.id.btnRunMore).setOnClickListener(this::showRunMenu);
 
         setupRunSettings();
         setupBattery();
-        findViewById(R.id.btnLog).setOnClickListener(v -> startActivity(new Intent(this, LogActivity.class)));
-        findViewById(R.id.btnDefaults).setOnClickListener(v -> startActivity(new Intent(this, DefaultsActivity.class)));
-        findViewById(R.id.btnKeys).setOnClickListener(v -> startActivity(new Intent(this, KeysActivity.class)));
+        Tabs.attach(this, R.id.tabHome);
 
         if (savedInstanceState == null) onAppStart();
     }
@@ -115,6 +92,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        // ▶ 실행을 누르고 3초 안에 다시 돌아왔으면 실행하지 않는다 (이 화면을 누르게 되므로)
+        MacroService s = MacroService.get();
+        if (s != null) s.cancelHomeRun();
         render(SetupState.check(this));
     }
 
@@ -201,20 +181,23 @@ public class MainActivity extends AppCompatActivity {
     private void showMacroMenu(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor, Gravity.END);
         Menu m = menu.getMenu();
+        // 저장 안 한 새 매크로면 "저장", 목록에 있는 매크로면 "새 매크로"·"다른 이름으로 저장"
         if (linked) {
+            m.add(0, 6, 0, R.string.btn_new_macro);
             m.add(0, 1, 0, R.string.menu_save_as);
             m.add(0, 2, 0, R.string.menu_rename);
+        } else {
+            m.add(0, 1, 0, R.string.btn_save_macro);
         }
         m.add(0, 3, 0, R.string.menu_export);
-        m.add(0, 4, 0, R.string.menu_defaults);
         if (linked) m.add(0, 5, 0, R.string.menu_delete);
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1: saveAs(); break;
                 case 2: rename(); break;
                 case 3: exportCurrent(); break;
-                case 4: startActivity(new Intent(this, DefaultsActivity.class)); break;
                 case 5: deleteCurrent(); break;
+                case 6: newMacro(); break;
             }
             return true;
         });
@@ -403,26 +386,10 @@ public class MainActivity extends AppCompatActivity {
     private void renderVerify() {
         boolean on = VerifyPrefs.enabled(this);
         verifyBox.setVisibility(on ? View.VISIBLE : View.GONE);
-        android.view.MenuItem item = ((com.google.android.material.appbar.MaterialToolbar) findViewById(R.id.toolbar))
-                .getMenu().findItem(R.id.menuVerify);
-        if (item != null) item.setChecked(on);
         if (!on || macro == null) return;
-        int total = 0, ready = 0, learned = 0, excluded = 0;
-        java.util.List<Integer> excludedAt = new java.util.ArrayList<>();
-        for (int i = 0; i < macro.steps.size(); i++) {
-            com.tapmacro.model.Step s = macro.steps.get(i);
-            if (s.type == com.tapmacro.model.StepType.WAIT_COLOR) continue;
-            if (com.tapmacro.model.StepExpect.isExcluded(s)) {
-                excluded++;
-                excludedAt.add(i);
-                continue;
-            }
-            total++;
-            if (s.expect != null) {
-                if (s.expect.ready(macro.run.learnPixels, macro.run.learnArea)) ready++;
-                if (!s.expect.isEmpty()) learned++;
-            }
-        }
+        com.tapmacro.model.LearnStats st = com.tapmacro.model.LearnStats.of(macro);
+        int total = st.total, ready = st.ready, learned = st.recorded, excluded = st.excluded;
+        java.util.List<Integer> excludedAt = st.excludedAt;
         com.tapmacro.model.LearnArea a = macro.run.learnArea;
         String where = a == null ? getString(R.string.area_full_screen)
                 : getString(R.string.area_rect, Math.round(a.left), Math.round(a.top), Math.round(a.right), Math.round(a.bottom));
@@ -475,6 +442,7 @@ public class MainActivity extends AppCompatActivity {
                         for (com.tapmacro.model.Step st : current.steps) {
                             if (st.expect != null) st.expect.resetLearned();
                         }
+                        current.run.clearLearnStats();
                         store.saveCurrent(current);
                     }
                     macro = store.loadCurrent();
@@ -606,14 +574,30 @@ public class MainActivity extends AppCompatActivity {
         macroSummary.setText(macro.steps.isEmpty()
                 ? getString(R.string.macro_detail_empty)
                 : getString(R.string.macro_detail, macro.steps.size(), MacroFiles.when(this, store.currentModified())));
-        btnMacroLeft.setText(linked ? R.string.btn_new_macro : R.string.btn_save_macro);
-        btnMacroLeft.setIconResource(linked ? R.drawable.ic_add : R.drawable.ic_save);
         fillRunSettings(macro.run);
         renderVerify();
         boolean editing = service != null && service.isEditorOpen();
         btnEdit.setText(editing ? R.string.edit_close : R.string.edit_start);
-        btnEdit.setIconResource(editing ? R.drawable.ic_close : R.drawable.ic_play);
+        btnEdit.setIconResource(editing ? R.drawable.ic_close : R.drawable.ic_tap);
     }
+
+    /** ▶ 실행: 이 화면을 뒤로 보내고 잠시 뒤 지금 매크로를 실행한다 (그동안 매크로를 걸 화면을 연다) */
+    private void runFromHome() {
+        MacroService service = MacroService.get();
+        if (service == null) {
+            render(SetupState.check(this));
+            return;
+        }
+        saveRunSettings();
+        saveExcludedSteps();
+        service.flushEditor();
+        if (!service.runCurrentLater(HOME_RUN_DELAY_MS)) return;
+        Toast.makeText(this, getString(R.string.home_run_soon, HOME_RUN_DELAY_MS / 1000), Toast.LENGTH_LONG).show();
+        moveTaskToBack(true);
+    }
+
+    /** 홈의 ▶ 실행을 누르고 실제로 시작하기까지 */
+    private static final long HOME_RUN_DELAY_MS = 3000;
 
     private void toggleEditor() {
         MacroService service = MacroService.get();
@@ -621,6 +605,7 @@ public class MainActivity extends AppCompatActivity {
             render(SetupState.check(this));
             return;
         }
+        service.cancelHomeRun();
         if (service.isEditorOpen()) {
             service.closeEditor();
             renderMain();
@@ -682,16 +667,6 @@ public class MainActivity extends AppCompatActivity {
 
         private ColorStateList color(int res) {
             return ColorStateList.valueOf(ContextCompat.getColor(MainActivity.this, res));
-        }
-    }
-
-    /** 설치된 앱 버전 (예: 0.3.9) */
-    private String versionName() {
-        try {
-            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-            return v != null ? v : "?";
-        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-            return "?";
         }
     }
 }
