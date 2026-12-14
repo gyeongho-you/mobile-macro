@@ -114,6 +114,27 @@ public class LearnSessionTest {
     }
 
     @Test
+    public void applySkipsExcludedAndReportsUnstable() {
+        List<Step> steps = new ArrayList<>();
+        Step a = Step.tap(10, 10, new StepSettings());
+        Step b = Step.tap(20, 20, new StepSettings());
+        b.expect = new com.tapmacro.model.StepExpect();
+        b.expect.excluded = true;
+        steps.add(a);
+        steps.add(b);
+        LearnSession s = new LearnSession();
+        int[] xs = {100, 200, 300, 400}, ys = {1, 2, 3, 4};
+        LearnSession.Entry e = entry(s, a.id, xs, ys, 4, 0);
+        e.colors.add(new int[]{0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF}); // 한 장은 다른 화면
+        entry(s, b.id, xs, ys, 5, 0);
+        s.applyTo(steps, 12, null);
+        assertEquals(5, a.expect.shots);
+        assertEquals(1, a.expect.oddShots);
+        assertEquals(java.util.Collections.singletonList(0), s.unstableSteps);
+        assertTrue("제외한 단계에는 더하지 않음", b.expect.pixels.isEmpty());
+    }
+
+    @Test
     public void applyingTwiceAccumulates() {
         List<Step> steps = new ArrayList<>();
         Step a = Step.tap(10, 10, new StepSettings());

@@ -925,6 +925,29 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         saveNow();
     }
 
+    /** 첫 화면의 "학습·검사 제외 단계": 고른 위치만 제외, 나머지는 제외를 푼다 */
+    public void setExcludedSteps(java.util.Set<Integer> indices) {
+        applyExcluded(macro.steps, indices);
+        closeStaleDetail();
+        onStepsChanged();
+        saveNow();
+    }
+
+    public static void applyExcluded(List<Step> steps, java.util.Set<Integer> indices) {
+        for (int i = 0; i < steps.size(); i++) {
+            Step s = steps.get(i);
+            if (s.type == com.tapmacro.model.StepType.WAIT_COLOR) continue;
+            boolean on = indices.contains(i);
+            if (on) {
+                if (s.expect == null) s.expect = new com.tapmacro.model.StepExpect();
+                s.expect.excluded = true;
+            } else if (s.expect != null) {
+                s.expect.excluded = false;
+                if (s.expect.isEmpty() && s.expect.onFail == com.tapmacro.model.StepExpect.OnFail.RETRY) s.expect = null;
+            }
+        }
+    }
+
     /**
      * 단계 상세 창은 열 때 기대 픽셀을 복사해 둔다. 학습을 적용·초기화한 뒤 그 창에서 저장하면
      * 옛 복사본으로 덮어써 학습이 되돌아가므로 닫는다.

@@ -484,6 +484,25 @@
                                     android:maxLength="2" />
                             </com.google.android.material.textfield.TextInputLayout>
 
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/fExcludeSteps"
+                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_8"
+                                android:hint="@string/f_exclude_steps"
+                                app:helperText="@string/f_exclude_steps_help">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:digits="0123456789-~, "
+                                    android:imeOptions="actionDone"
+                                    android:inputType="text"
+                                    android:maxLength="200"
+                                    android:maxLines="1" />
+                            </com.google.android.material.textfield.TextInputLayout>
+
                             <TextView
                                 android:id="@+id/verifyStatus"
                                 android:layout_width="match_parent"

@@ -46,6 +46,20 @@ public class StepExpect {
     public String gotoStepId;
     /** 이 단계만의 부분 학습 범위. null이면 매크로 전체 범위. */
     public LearnArea area;
+    /**
+     * 학습·검사에서 뺌. 화면이 나오는 시간이 매번 달라 찍는 순간의 화면이 일정하지 않은 단계용.
+     * 쌓아 둔 학습 점은 지우지 않는다 (풀면 다시 쓰임). 매크로 구조라서 공유 파일에도 남긴다.
+     */
+    public boolean excluded;
+    /**
+     * 학습에서 본 화면 장수와, 그중 대부분의 점이 평소와 달랐던 장수.
+     * 많이 다르면 타이밍이 일정하지 않은 단계로 보고 제외를 권한다. 화면 색 기록이라 공유 파일에서는 뺀다.
+     */
+    public int shots, oddShots;
+    /** 이만큼 본 뒤 */
+    public static final int UNSTABLE_MIN_SHOTS = 5;
+    /** 다른 장이 이 비율(%) 이상이면 불안정 */
+    public static final int UNSTABLE_PERCENT = 15;
 
     public StepExpect copy() {
         StepExpect e = new StepExpect();
@@ -53,6 +67,9 @@ public class StepExpect {
         e.onFail = onFail;
         e.gotoStepId = gotoStepId;
         e.area = area != null ? area.copy() : null;
+        e.excluded = excluded;
+        e.shots = shots;
+        e.oddShots = oddShots;
         return e;
     }
 
@@ -75,12 +92,40 @@ public class StepExpect {
         }
         pixels = clean;
         area = LearnArea.clean(area);
+        shots = Math.max(0, shots);
+        oddShots = Math.max(0, Math.min(shots, oddShots));
         if (onFail == null) onFail = OnFail.RETRY;
         if (onFail == OnFail.GOTO && (gotoStepId == null || gotoStepId.isEmpty())) onFail = OnFail.RETRY;
     }
 
     public boolean isEmpty() {
-        return (pixels == null || pixels.isEmpty()) && area == null;
+        return (pixels == null || pixels.isEmpty()) && area == null && !excluded;
+    }
+
+    public static boolean isExcluded(Step s) {
+        return s != null && s.expect != null && s.expect.excluded;
+    }
+
+    /** 학습할 때 화면이 자주 달랐음 (찍는 순간이 일정하지 않음) */
+    public boolean unstable() {
+        return shots >= UNSTABLE_MIN_SHOTS && (long) oddShots * 100 >= (long) shots * UNSTABLE_PERCENT;
+    }
+
+    /**
+     * 학습 기록 한 장(위치 xs·ys에서 읽은 colors)이 지금 기대값과 비교해 "다른 화면"이었는지 세어 둔다.
+     * 지금 남은 학습 점이 3개 미만이면 판단하지 않는다.
+     */
+    public void countShot(int[] xs, int[] ys, int[] colors) {
+        int total = 0, same = 0;
+        for (int i = 0; i < xs.length && i < colors.length; i++) {
+            ExpectPixel p = find(xs[i], ys[i]);
+            if (p == null || p.manual) continue;
+            total++;
+            if (close(colors[i], p.color, TOLERANCE)) same++;
+        }
+        if (total < 3) return;
+        shots++;
+        if ((long) same * 100 < (long) total * PASS_PERCENT) oddShots++;
     }
 
     /** 이 단계에 쓰는 범위: 부분 범위, 없으면 매크로 범위 (null = 화면 전체) */
@@ -259,6 +304,8 @@ public class StepExpect {
     /** 학습한 픽셀만 지운다 (직접 넣은 것은 남김) */
     public void resetLearned() {
         if (pixels != null) pixels.removeIf(p -> !p.manual);
+        shots = 0;
+        oddShots = 0;
     }
 
     public int learnedCount() {

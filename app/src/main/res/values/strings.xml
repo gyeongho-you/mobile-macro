@@ -365,6 +365,15 @@
     <string name="end_verify_failed">기대한 화면이 계속 나오지 않아 정지했어요</string>
     <string name="learn_done_title">학습 결과 적용</string>
     <string name="learn_done_message">이번 실행에서 학습 대상 %1$d단계 중 %2$d단계를 기록했어요 (화면 %3$d장).\n적용하면 지금까지의 학습에 더해져요. 중간에 화면이 꼬였거나 다른 앱이 끼어들었다면 버리세요.\n\n학습은 화면이 크게 바뀌지 않았을 때만 맞아요. 앱 업데이트·테마·글꼴·해상도 등으로 화면이 크게 바뀌었다면 학습 초기화 후 다시 학습하세요.</string>
+    <string name="expect_exclude">학습·검사에서 제외</string>
+    <string name="expect_excluded_note">제외한 단계예요. 학습하지 않고 검사하지 않아요. 쌓아 둔 기록은 남아 있어서 제외를 풀면 다시 쓰여요.</string>
+    <string name="expect_unstable">학습할 때 화면이 자주 달랐어요 (%1$d/%2$d장). 화면이 뜨는 시간이 매번 다르면 제외하는 게 좋아요.</string>
+    <string name="row_excluded">학습 제외</string>
+    <string name="learn_unstable">화면이 자주 달랐던 단계: %1$s번. 타이밍이 일정하지 않으면 실행 설정의 "학습·검사 제외 단계"에 넣으세요.</string>
+    <string name="f_exclude_steps">학습·검사 제외 단계</string>
+    <string name="f_exclude_steps_help">예: 5-8, 12. 화면이 뜨는 시간이 매번 다른 단계는 빼 주세요. 잘못 검사해서 같은 버튼을 다시 누를 수 있어요.</string>
+    <string name="err_exclude_steps">1~%1$d 사이 번호로 적어 주세요 (예: 5-8, 12)</string>
+    <string name="verify_excluded">제외 %1$d단계</string>
     <string name="verify_caution">주의: 학습은 화면이 학습할 때와 크게 다르지 않을 때만 맞아요. 앱 업데이트, 다크 모드·테마·글꼴 크기·해상도 변경처럼 화면이 크게 바뀌었다면 전체 학습 초기화 후 다시 학습하세요.</string>
     <string name="learn_nothing_no_target">학습할 단계가 없어요. 바로 뒤가 색 대기인 단계와 마지막 단계(반복이 1회일 때)는 학습하지 않아요.</string>
     <string name="learn_nothing_probe">이번 실행에서는 화면을 읽지 못해 학습하지 못했어요. 접근성·화면 캡처 권한을 확인해 주세요.</string>

@@ -39,6 +39,8 @@ public final class MacroJson {
             for (Step s : macro.steps) {
                 if (s == null || s.expect == null) continue;
                 if (s.expect.pixels != null) s.expect.pixels.clear();
+                s.expect.shots = 0;
+                s.expect.oddShots = 0;
                 if (s.expect.isEmpty() && s.expect.onFail == StepExpect.OnFail.RETRY) s.expect = null;
             }
         }

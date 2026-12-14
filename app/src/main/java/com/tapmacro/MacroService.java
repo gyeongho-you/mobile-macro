@@ -230,6 +230,13 @@ public class MacroService extends AccessibilityService implements GestureSink {
         return true;
     }
 
+    /** 편집기가 열려 있으면 그 매크로의 학습·검사 제외 단계를 바꾸고 true */
+    public boolean applyExcludedSteps(java.util.Set<Integer> indices) {
+        if (editor == null || !editor.isOpen()) return false;
+        editor.setExcludedSteps(indices);
+        return true;
+    }
+
     /** 편집기가 열려 있으면 그 매크로의 학습 기록을 지우고 true */
     public boolean resetLearning() {
         if (editor == null || !editor.isOpen()) return false;
@@ -548,7 +555,14 @@ public class MacroService extends AccessibilityService implements GestureSink {
             store.saveCurrent(m);
         }
         log("학습 적용: 새로 검사 가능 " + r[0] + "단계, 검사 가능 " + r[1] + "단계");
-        Toast.makeText(this, getString(R.string.learn_applied, r[0], r[1]), Toast.LENGTH_LONG).show();
+        String msg = getString(R.string.learn_applied, r[0], r[1]);
+        if (!s.unstableSteps.isEmpty()) {
+            // 찍는 순간 화면이 자주 달랐던 단계: 타이밍이 일정하지 않으니 제외를 권한다
+            String which = com.tapmacro.model.StepRanges.format(s.unstableSteps);
+            log("학습 때 화면이 자주 달랐던 단계: " + which);
+            msg += "\n" + getString(R.string.learn_unstable, which);
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
     }
 
     private void log(String message) {

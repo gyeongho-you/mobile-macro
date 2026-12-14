@@ -147,6 +147,29 @@ public class MacroRunnerVerifyEdgeTest {
         }
     }
 
+    // ---- 제외한 단계 ----
+
+    @Test
+    public void excludedStepIsNotCheckedOrLearned() {
+        Macro m = new Macro();
+        Step a = checkedTap(100, 100, 500, StepExpect.OnFail.STOP);
+        a.expect.excluded = true;
+        m.steps.add(a);
+        m.steps.add(Step.tap(900, 900, delay(500)));
+        probe.defaultColor = BLACK; // 검사했다면 STOP
+        runner.start(m, opts(2, 1, RunSettings.VERIFY_CHECK));
+        runToEnd();
+        assertEquals(MacroRunner.EndReason.COMPLETED, ends.get(0));
+        assertTrue(probe.sampledAt.isEmpty());
+
+        ends.clear();
+        runner.start(m, opts(2, 1, RunSettings.VERIFY_LEARN));
+        runToEnd();
+        LearnSession s = runner.takeLearnSession();
+        assertEquals("제외한 단계는 학습 대상도 아님", 0, s.candidateSteps);
+        assertTrue(probe.sampledAt.isEmpty());
+    }
+
     // ---- 끔 모드 ----
 
     @Test

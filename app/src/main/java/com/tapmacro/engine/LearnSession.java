@@ -22,6 +22,9 @@ public class LearnSession {
         }
     }
 
+    /** applyTo() 뒤: 학습 때 화면이 자주 달랐던 단계 위치 (제외를 권함) */
+    public final List<Integer> unstableSteps = new ArrayList<>();
+
     /** 단계 id → 기록 */
     public final Map<String, Entry> entries = new LinkedHashMap<>();
     /** 학습 대상 단계 수 (탭·스와이프 중 뒤에 색 대기가 아닌 단계) */
@@ -58,8 +61,11 @@ public class LearnSession {
     public int[] applyTo(java.util.List<com.tapmacro.model.Step> steps, int limit,
                          com.tapmacro.model.LearnArea macroArea) {
         int newlyReady = 0, ready = 0;
-        for (com.tapmacro.model.Step s : steps) {
+        unstableSteps.clear();
+        for (int idx = 0; idx < steps.size(); idx++) {
+            com.tapmacro.model.Step s = steps.get(idx);
             Entry e = entries.get(s.id);
+            if (com.tapmacro.model.StepExpect.isExcluded(s)) continue; // 실행 뒤에 제외했으면 더하지 않음
             if (e != null && !e.colors.isEmpty() && s.type != com.tapmacro.model.StepType.WAIT_COLOR) {
                 if (s.expect == null) s.expect = new com.tapmacro.model.StepExpect();
                 boolean was = s.expect.ready(limit, macroArea);
@@ -69,7 +75,10 @@ public class LearnSession {
                     ys.add(e.ys);
                 }
                 s.expect.learn(xs, ys, e.colors, limit, macroArea);
+                // 배운 뒤 기준으로 장마다 평소 화면이었는지 센다 (타이밍이 들쭉날쭉한 단계 찾기)
+                for (int[] c : e.colors) s.expect.countShot(e.xs, e.ys, c);
                 if (!was && s.expect.ready(limit, macroArea)) newlyReady++;
+                if (s.expect.unstable()) unstableSteps.add(idx);
             }
             if (s.expect != null && s.expect.ready(limit, macroArea)) ready++;
         }

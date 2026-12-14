@@ -305,6 +305,9 @@ final class StepListPanel {
                 }
             } else {
                 detail.setText(context.getString(R.string.row_detail, pos, s.settings.repeatCount, s.settings.delayMs));
+                if (com.tapmacro.model.StepExpect.isExcluded(s)) {
+                    detail.append(" · " + context.getString(R.string.row_excluded));
+                }
             }
             check.setVisibility(selecting ? View.VISIBLE : View.GONE);
             pin.setVisibility(selecting ? View.GONE : View.VISIBLE);

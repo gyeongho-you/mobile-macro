@@ -41,6 +41,9 @@ class ExpectForm {
     final LinearLayout root;
     private final Context c;
     private final TextView summary;
+    private final com.google.android.material.materialswitch.MaterialSwitch excludeSwitch;
+    /** 학습 때 본 장수·다른 장수 (고치지 않고 그대로 넘김) */
+    private int shots, oddShots;
     private final LinearLayout rows;
     private final MaterialButton addButton, resetButton, areaButton, areaClear;
     private final TextView areaText;
@@ -69,6 +72,12 @@ class ExpectForm {
         title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
         title.setPadding(0, Overlays.dp(c, 16), 0, 0);
         root.addView(title);
+
+        excludeSwitch = new com.google.android.material.materialswitch.MaterialSwitch(c);
+        excludeSwitch.setText(R.string.expect_exclude);
+        excludeSwitch.setOnCheckedChangeListener((b, on) -> render());
+        root.addView(excludeSwitch, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         summary = new TextView(c);
         summary.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
@@ -185,6 +194,9 @@ class ExpectForm {
         pixels = new ArrayList<>();
         StepExpect e = s.expect;
         if (e != null) for (ExpectPixel p : e.pixels) pixels.add(p.copy());
+        shots = e != null ? e.shots : 0;
+        oddShots = e != null ? e.oddShots : 0;
+        excludeSwitch.setChecked(e != null && e.excluded);
         StepExpect.OnFail f = e != null ? e.onFail : StepExpect.OnFail.RETRY;
         onFail.check(f == StepExpect.OnFail.GOTO ? idGoto : f == StepExpect.OnFail.IGNORE ? idIgnore
                 : f == StepExpect.OnFail.STOP ? idStop : idRetry);
@@ -222,6 +234,12 @@ class ExpectForm {
                 : checked == idStop ? StepExpect.OnFail.STOP : StepExpect.OnFail.RETRY;
         e.gotoStepId = gotoId;
         e.area = area;
+        e.excluded = excludeSwitch.isChecked();
+        // 학습 점을 이 창에서 지웠으면(초기화) 장수 기록도 처음부터
+        boolean anyLearned = false;
+        for (ExpectPixel p : pixels) if (!p.manual) anyLearned = true;
+        e.shots = anyLearned ? shots : 0;
+        e.oddShots = anyLearned ? oddShots : 0;
         s.expect = e.isEmpty() && e.onFail == StepExpect.OnFail.RETRY ? null : e;
         return true;
     }
@@ -274,6 +292,13 @@ class ExpectForm {
         summary.setText(pixels.isEmpty() ? c.getString(R.string.expect_empty)
                 : c.getString(tmp.ready(limit, macroArea) ? R.string.expect_summary_ready : R.string.expect_summary_wait,
                 learned, confirmed, manual, limit));
+        tmp.shots = learned > 0 ? shots : 0;
+        tmp.oddShots = learned > 0 ? oddShots : 0;
+        if (excludeSwitch.isChecked()) {
+            summary.setText(c.getString(R.string.expect_excluded_note) + "\n" + summary.getText());
+        } else if (tmp.unstable()) {
+            summary.append("\n" + c.getString(R.string.expect_unstable, tmp.oddShots, tmp.shots));
+        }
         for (int i = 0; i < pixels.size(); i++) {
             final ExpectPixel p = pixels.get(i);
             LinearLayout row = new LinearLayout(c);

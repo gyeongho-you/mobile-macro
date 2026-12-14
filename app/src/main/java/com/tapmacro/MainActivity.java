@@ -122,6 +122,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         saveRunSettings();
+        saveExcludedSteps();
     }
 
     // ---- 앱 시작: 항상 새 매크로 ----
@@ -288,6 +289,7 @@ public class MainActivity extends AppCompatActivity {
     private View verifyBox;
     private android.widget.TextView verifyStatus;
     private TextInputLayout fLearnPixels;
+    private TextInputLayout fExcludeSteps;
     private View repeatRow;
     private boolean filling;
     /** "1번부터 다시"로 바꿨을 때 처음 채울 횟수 */
@@ -305,6 +307,15 @@ public class MainActivity extends AppCompatActivity {
         verifyToggle = findViewById(R.id.verifyToggle);
         verifyStatus = findViewById(R.id.verifyStatus);
         fLearnPixels = findViewById(R.id.fLearnPixels);
+        fExcludeSteps = findViewById(R.id.fExcludeSteps);
+        fExcludeSteps.getEditText().setOnFocusChangeListener((v, has) -> {
+            if (!has) saveExcludedSteps();
+        });
+        fExcludeSteps.getEditText().setOnEditorActionListener((v, action, ev) -> {
+            saveExcludedSteps();
+            v.clearFocus();
+            return false;
+        });
         verifyToggle.addOnButtonCheckedListener((g, id, checked) -> {
             if (checked) saveRunSettings();
         });
@@ -396,9 +407,16 @@ public class MainActivity extends AppCompatActivity {
                 .getMenu().findItem(R.id.menuVerify);
         if (item != null) item.setChecked(on);
         if (!on || macro == null) return;
-        int total = 0, ready = 0, learned = 0;
-        for (com.tapmacro.model.Step s : macro.steps) {
+        int total = 0, ready = 0, learned = 0, excluded = 0;
+        java.util.List<Integer> excludedAt = new java.util.ArrayList<>();
+        for (int i = 0; i < macro.steps.size(); i++) {
+            com.tapmacro.model.Step s = macro.steps.get(i);
             if (s.type == com.tapmacro.model.StepType.WAIT_COLOR) continue;
+            if (com.tapmacro.model.StepExpect.isExcluded(s)) {
+                excluded++;
+                excludedAt.add(i);
+                continue;
+            }
             total++;
             if (s.expect != null) {
                 if (s.expect.ready(macro.run.learnPixels, macro.run.learnArea)) ready++;
@@ -408,8 +426,43 @@ public class MainActivity extends AppCompatActivity {
         com.tapmacro.model.LearnArea a = macro.run.learnArea;
         String where = a == null ? getString(R.string.area_full_screen)
                 : getString(R.string.area_rect, Math.round(a.left), Math.round(a.top), Math.round(a.right), Math.round(a.bottom));
-        verifyStatus.setText(getString(R.string.verify_status, ready, total, learned) + "\n"
+        verifyStatus.setText(getString(R.string.verify_status, ready, total, learned)
+                + (excluded > 0 ? " · " + getString(R.string.verify_excluded, excluded) : "") + "\n"
                 + getString(R.string.verify_area_macro, where));
+        if (!fExcludeSteps.getEditText().hasFocus()) {
+            fExcludeSteps.setError(null);
+            fExcludeSteps.getEditText().setText(com.tapmacro.model.StepRanges.format(excludedAt));
+        }
+    }
+
+    /** "학습·검사 제외 단계" 칸의 번호를 단계에 반영. 편집기가 열려 있으면 편집기의 매크로에 넣는다. */
+    private void saveExcludedSteps() {
+        if (macro == null || fExcludeSteps == null || verifyBox.getVisibility() != View.VISIBLE) return;
+        java.util.TreeSet<Integer> want = com.tapmacro.model.StepRanges.parse(
+                String.valueOf(fExcludeSteps.getEditText().getText()), macro.steps.size());
+        if (want == null) {
+            fExcludeSteps.setError(getString(R.string.err_exclude_steps, macro.steps.size()));
+            return;
+        }
+        fExcludeSteps.setError(null);
+        java.util.TreeSet<Integer> now = new java.util.TreeSet<>();
+        for (int i = 0; i < macro.steps.size(); i++) {
+            if (com.tapmacro.model.StepExpect.isExcluded(macro.steps.get(i))) now.add(i);
+        }
+        // 색 대기 단계는 원래 학습·검사하지 않으므로 뺀다
+        want.removeIf(i -> macro.steps.get(i).type == com.tapmacro.model.StepType.WAIT_COLOR);
+        if (want.equals(now)) {
+            fExcludeSteps.getEditText().setText(com.tapmacro.model.StepRanges.format(now));
+            return;
+        }
+        MacroService s = MacroService.get();
+        if (s == null || !s.applyExcludedSteps(want)) {
+            Macro current = store.loadCurrent();
+            com.tapmacro.editor.EditorController.applyExcluded(current.steps, want);
+            store.saveCurrent(current);
+        }
+        macro = store.loadCurrent();
+        renderVerify();
     }
 
     private void confirmResetLearning() {

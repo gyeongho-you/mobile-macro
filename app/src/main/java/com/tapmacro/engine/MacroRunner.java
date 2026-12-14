@@ -369,6 +369,8 @@ public class MacroRunner {
      */
     private boolean shotAfter(int done, int next) {
         if (done < 0 || done >= steps.size() || next < 0 || next >= steps.size()) return false;
+        // 사용자가 학습·검사에서 뺀 단계
+        if (com.tapmacro.model.StepExpect.isExcluded(steps.get(done))) return false;
         return steps.get(done).type != StepType.WAIT_COLOR && steps.get(next).type != StepType.WAIT_COLOR;
     }
 
