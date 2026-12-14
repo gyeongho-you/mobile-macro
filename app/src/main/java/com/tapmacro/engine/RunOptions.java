@@ -18,6 +18,12 @@ public class RunOptions {
     public long timeLimitMs;
     /** 빠른 연타 묶음: 간격이 짧은 탭 반복을 제스처 하나에 여러 stroke로 */
     public boolean batchFastTaps;
+    /** 학습 및 정확도 향상: RunSettings.VERIFY_OFF / VERIFY_LEARN / VERIFY_CHECK */
+    public int verifyMode;
+    /** 단계당 학습 점 수 */
+    public int learnPixels = com.tapmacro.model.StepExpect.DEFAULT_LEARN_PIXELS;
+    /** 매크로 전체 학습 범위 (null = 화면 전체) */
+    public com.tapmacro.model.LearnArea learnArea;
 
     public static RunOptions all(int stepCount) {
         RunOptions o = new RunOptions();

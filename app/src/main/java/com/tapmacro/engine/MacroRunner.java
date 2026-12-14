@@ -3,6 +3,7 @@ package com.tapmacro.engine;
 import com.tapmacro.model.Macro;
 import com.tapmacro.model.Step;
 import com.tapmacro.model.StepType;
+import com.tapmacro.model.WaitCondition;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +39,8 @@ public class MacroRunner {
         PROBE_FAILED,
         /** 연속 취소가 상한을 넘음 */
         TOO_MANY_CANCELS,
+        /** 기대 화면이 계속 안 나옴 (검사 모드) */
+        VERIFY_FAILED,
         /** 제스처를 보내지 못함 (서비스가 끊긴 경우 등) */
         DISPATCH_FAILED
     }
@@ -68,6 +71,17 @@ public class MacroRunner {
     private final GestureSink sink;
     private final GesturePlanner planner;
     private ScreenProbe probe;
+    private java.util.Random random = new java.util.Random();
+    /** 학습 모드: 이번 실행에서 모은 기록 */
+    private LearnSession learnSession;
+    /** 마지막으로 화면을 찍기 시작한 시각 (scheduler.now). 시스템이 약 1/3초에 한 장만 허락한다. */
+    private long lastShotAt = Long.MIN_VALUE / 2;
+    /** 학습·검사용 찍기가 진행 중 */
+    private boolean verifyShotInFlight;
+    /** 방금 마친 탭·스와이프 단계 위치 (학습·검사 찍기 대상). 없으면 -1. */
+    private int lastDone = -1;
+    /** 단계 위치 → 기대 화면 연속 실패 수 */
+    private final java.util.Map<Integer, Integer> verifyFails = new java.util.HashMap<>();
     private Listener listener = new Listener() {};
     /** 지금 색 대기를 시작한 시각 (activeElapsedMs 기준) */
     private long waitStartedAt;
@@ -117,6 +131,18 @@ public class MacroRunner {
         this.probe = probe;
     }
 
+    /** 테스트용: 학습 위치 뽑기 */
+    void setRandom(java.util.Random random) {
+        this.random = random;
+    }
+
+    /** 학습 모드로 실행했으면 그 기록을 넘기고 비운다. 없으면 null. */
+    public LearnSession takeLearnSession() {
+        LearnSession s = learnSession;
+        learnSession = null;
+        return s;
+    }
+
     public State getState() {
         return state;
     }
@@ -154,6 +180,16 @@ public class MacroRunner {
         inFlight = false;
         pendingAction = null;
         activeElapsedMs = 0;
+        lastDone = -1;
+        verifyShotInFlight = false;
+        verifyFails.clear();
+        learnSession = opts.verifyMode == com.tapmacro.model.RunSettings.VERIFY_LEARN ? new LearnSession() : null;
+        if (learnSession != null) {
+            learnSession.learnPixels = opts.learnPixels;
+            learnSession.learnArea = opts.learnArea != null ? opts.learnArea.copy() : null;
+            for (int i = opts.start; i < opts.end; i++) if (shotAfter(i, i + 1)) learnSession.candidateSteps++;
+            if (opts.loopCount != 1 && shotAfter(opts.end, opts.start)) learnSession.candidateSteps++;
+        }
         runningSince = scheduler.elapsedRealtime();
         setState(State.RUNNING);
         listener.log("시작: 단계 " + (index + 1) + "~" + (opts.end + 1)
@@ -161,7 +197,9 @@ public class MacroRunner {
                 + (opts.timeLimitMs > 0 ? ", 제한 " + (opts.timeLimitMs / 1000) + "초" : "")
                 + (opts.ignoreRepeat ? ", 반복 무시" : "")
                 + (opts.ignoreDelay ? ", 지연 무시" : "")
-                + (opts.batchFastTaps ? ", 연타 묶음" : ""));
+                + (opts.batchFastTaps ? ", 연타 묶음" : "")
+                + (opts.verifyMode == com.tapmacro.model.RunSettings.VERIFY_LEARN ? ", 학습"
+                : opts.verifyMode == com.tapmacro.model.RunSettings.VERIFY_CHECK ? ", 검사" : ""));
         if (opts.loopCount != 1) listener.onLoop(1, opts.loopCount);
         beginStep();
         return true;
@@ -206,7 +244,217 @@ public class MacroRunner {
     private void beginStep() {
         Step step = steps.get(index);
         long wait = options.ignoreDelay ? 0 : planner.delayBefore(step);
+        int done = lastDone;
+        lastDone = -1;
+        if (done >= 0 && options.verifyMode != com.tapmacro.model.RunSettings.VERIFY_OFF && shotAfter(done, index)) {
+            planVerifyShot(done, wait);
+        }
         schedule(step.type == StepType.WAIT_COLOR ? this::beginWait : this::fireNewGesture, wait);
+    }
+
+    // ---- 학습 및 정확도 향상 ----
+
+    /** 시스템 화면 찍기 간격 제한 (약 333ms) + 여유 */
+    static final long SHOT_GAP_MS = 340;
+    /** 다음 단계 직전 이만큼 앞서 찍는다 (화면이 가장 자리 잡은 때) */
+    static final long SHOT_LEAD_MS = 40;
+    /** 다음 단계까지 이보다 짧으면 찍지 않는다 (화면이 바뀌는 중이라 값이 흔들림) */
+    static final long MIN_GAP_FOR_SHOT_MS = 80;
+    /** 학습 위치는 마커·색 대기 지점에서 이만큼 떨어뜨린다 (px) */
+    static final int MARKER_CLEARANCE_PX = 56;
+
+    /**
+     * done 단계를 마치고 next 단계로 갈 때 찍을지.
+     * 색 대기 단계 자체와, 바로 뒤가 색 대기인 단계는 찍지 않는다 (색 대기가 화면을 확인하고 찍기도 독차지한다).
+     */
+    private boolean shotAfter(int done, int next) {
+        if (done < 0 || done >= steps.size() || next < 0 || next >= steps.size()) return false;
+        return steps.get(done).type != StepType.WAIT_COLOR && steps.get(next).type != StepType.WAIT_COLOR;
+    }
+
+    private void planVerifyShot(int done, long gapMs) {
+        if (gapMs < MIN_GAP_FOR_SHOT_MS || probe == null) return;
+        Step step = steps.get(done);
+        if (options.verifyMode == com.tapmacro.model.RunSettings.VERIFY_CHECK
+                && (step.expect == null || !step.expect.ready(options.learnPixels, options.learnArea))) return;
+        final int gen = generation;
+        scheduler.post(() -> {
+            if (gen != generation || state != State.RUNNING) return;
+            takeVerifyShot(done);
+        }, Math.max(0, gapMs - SHOT_LEAD_MS));
+    }
+
+    private void takeVerifyShot(int done) {
+        long now = scheduler.now();
+        // 앞 찍기가 아직이거나 시스템 제한에 걸리면 건너뛴다 (실행을 늦추지 않는다, 다음 바퀴에 채워짐)
+        if (verifyShotInFlight || inWait() || now - lastShotAt < SHOT_GAP_MS) return;
+        Step step = steps.get(done);
+        final int[] xs, ys;
+        final java.util.List<com.tapmacro.model.ExpectPixel> checked;
+        if (options.verifyMode == com.tapmacro.model.RunSettings.VERIFY_LEARN) {
+            LearnSession.Entry e = learnEntry(step);
+            if (e == null) return;
+            xs = e.xs;
+            ys = e.ys;
+            checked = null;
+        } else {
+            checked = step.expect.checkable(options.learnPixels, options.learnArea);
+            xs = new int[checked.size()];
+            ys = new int[checked.size()];
+            for (int i = 0; i < xs.length; i++) {
+                xs[i] = Math.round(checked.get(i).x);
+                ys[i] = Math.round(checked.get(i).y);
+            }
+        }
+        final int gen = generation;
+        verifyShotInFlight = true;
+        lastShotAt = now;
+        probe.sample(xs, ys, new ScreenProbe.Callback() {
+            @Override
+            public void onColors(int[] argb) {
+                if (gen != generation) return;
+                verifyShotInFlight = false;
+                if (checked == null) {
+                    LearnSession.Entry e = learnSession != null ? learnSession.entries.get(step.id) : null;
+                    if (e != null && argb.length >= e.xs.length) {
+                        int[] rgb = new int[argb.length];
+                        for (int i = 0; i < argb.length; i++) rgb[i] = argb[i] & 0xFFFFFF;
+                        e.colors.add(rgb);
+                    }
+                } else {
+                    onVerifyResult(done, step, checked, argb);
+                }
+            }
+
+            @Override
+            public void onError(String reason, boolean fatal) {
+                if (gen != generation) return;
+                verifyShotInFlight = false;
+                listener.log("학습·검사용 화면 읽기 건너뜀: " + reason);
+            }
+        });
+    }
+
+    private boolean inWait() {
+        return index >= 0 && index < steps.size() && steps.get(index).type == StepType.WAIT_COLOR;
+    }
+
+    /** 이 단계에서 읽을 위치: 이미 학습한 위치 + 모자라면 새 무작위 위치 */
+    private LearnSession.Entry learnEntry(Step step) {
+        if (learnSession == null) return null;
+        LearnSession.Entry e = learnSession.entries.get(step.id);
+        if (e != null) return e;
+        int limit = options.learnPixels;
+        java.util.List<int[]> pts = new java.util.ArrayList<>();
+        if (step.expect != null) {
+            // 점 수를 줄였으면 믿을 만한 점부터 limit개만 다시 본다
+            for (com.tapmacro.model.ExpectPixel p : step.expect.activeLearned(limit, options.learnArea)) {
+                pts.add(new int[]{Math.round(p.x), Math.round(p.y)});
+            }
+        }
+        int w = sink.screenWidth(), h = sink.screenHeight();
+        // 범위: 이 단계의 부분 범위, 없으면 매크로 범위, 둘 다 없으면 화면 전체 (화면 밖은 잘라냄)
+        com.tapmacro.model.LearnArea a = com.tapmacro.model.StepExpect.areaFor(step.expect, options.learnArea);
+        int left = a != null ? Math.max(0, (int) Math.ceil(a.left)) : 0;
+        int top = a != null ? Math.max(0, (int) Math.ceil(a.top)) : 0;
+        int right = a != null ? Math.min(w - 1, (int) Math.floor(a.right)) : w - 1;
+        int bottom = a != null ? Math.min(h - 1, (int) Math.floor(a.bottom)) : h - 1;
+        int want = limit - pts.size();
+        // 작은 범위에서는 마커를 피하다 못 채울 수 있어 시도 횟수를 넉넉히
+        for (int tries = 0; want > 0 && tries < 50 * limit && right >= left && bottom >= top; tries++) {
+            int x = left + random.nextInt(right - left + 1), y = top + random.nextInt(bottom - top + 1);
+            if (nearMarker(x, y)) continue;
+            pts.add(new int[]{x, y});
+            want--;
+        }
+        if (pts.isEmpty()) return null;
+        int[] xs = new int[pts.size()], ys = new int[pts.size()];
+        for (int i = 0; i < xs.length; i++) {
+            xs[i] = pts.get(i)[0];
+            ys[i] = pts.get(i)[1];
+        }
+        e = new LearnSession.Entry(xs, ys);
+        learnSession.entries.put(step.id, e);
+        return e;
+    }
+
+    /** 마커가 그려지는 자리 근처면 true (마커 색이 기대값으로 들어가지 않게) */
+    private boolean nearMarker(int x, int y) {
+        long r2 = (long) MARKER_CLEARANCE_PX * MARKER_CLEARANCE_PX;
+        for (Step s : steps) {
+            if (dist2(x, y, s.x1, s.y1) < r2) return true;
+            if (s.type == StepType.SWIPE && dist2(x, y, s.x2, s.y2) < r2) return true;
+            if (s.wait != null) {
+                for (int i = 0; i < s.wait.pointCount(); i++) {
+                    if (dist2(x, y, s.wait.pointX(i, s.x1), s.wait.pointY(i, s.y1)) < r2) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static long dist2(int x, int y, float px, float py) {
+        long dx = Math.round(px) - x, dy = Math.round(py) - y;
+        return dx * dx + dy * dy;
+    }
+
+    private void onVerifyResult(int done, Step step, java.util.List<com.tapmacro.model.ExpectPixel> checked, int[] argb) {
+        int ok = 0;
+        for (int i = 0; i < checked.size() && i < argb.length; i++) {
+            if (com.tapmacro.model.StepExpect.close(argb[i], checked.get(i).color,
+                    com.tapmacro.model.StepExpect.TOLERANCE)) ok++;
+        }
+        if (com.tapmacro.model.StepExpect.passes(checked, argb)) {
+            verifyFails.remove(done);
+            return;
+        }
+        int fails = verifyFails.getOrDefault(done, 0) + 1;
+        verifyFails.put(done, fails);
+        String what = "기대 화면 다름: 단계 " + (done + 1) + " (" + ok + "/" + checked.size() + " 맞음)";
+        com.tapmacro.model.StepExpect.OnFail action = step.expect.onFail;
+        if (action == com.tapmacro.model.StepExpect.OnFail.IGNORE) {
+            listener.log(what + ", 무시");
+            return;
+        }
+        if (action == com.tapmacro.model.StepExpect.OnFail.STOP) {
+            listener.log(what + ", 정지");
+            finish(EndReason.VERIFY_FAILED);
+            return;
+        }
+        if (fails > com.tapmacro.model.StepExpect.MAX_RETRIES) {
+            listener.log(what + ", " + com.tapmacro.model.StepExpect.MAX_RETRIES + "번 다시 해도 안 됨, 정지");
+            finish(EndReason.VERIFY_FAILED);
+            return;
+        }
+        int target = done;
+        if (action == com.tapmacro.model.StepExpect.OnFail.GOTO) {
+            target = -1;
+            for (int i = 0; i < steps.size(); i++) {
+                if (steps.get(i).id.equals(step.expect.gotoStepId)) target = i;
+            }
+            if (target < options.start || target > options.end) {
+                listener.log(what + ", 이동할 단계가 없거나 실행 구간 밖, 정지");
+                finish(EndReason.VERIFY_FAILED);
+                return;
+            }
+        }
+        listener.log(what + ", " + (target + 1) + "번부터 다시 (" + fails + "/"
+                + com.tapmacro.model.StepExpect.MAX_RETRIES + ")");
+        jumpTo(target);
+    }
+
+    /** 지금 하던 것(대기·보내는 중인 터치)을 버리고 target 단계부터 */
+    private void jumpTo(int target) {
+        generation++;
+        scheduler.cancelAll();
+        pendingAction = null;
+        inFlight = false;
+        verifyShotInFlight = false;
+        currentBatch = null;
+        index = target;
+        repeatsDone = 0;
+        lastDone = -1;
+        beginStep();
     }
 
     // ---- 색 대기 ----
@@ -214,11 +462,21 @@ public class MacroRunner {
     private void beginWait() {
         Step step = steps.get(index);
         waitStartedAt = activeElapsedMs();
-        listener.log("색 대기 시작: 단계 " + (index + 1) + String.format(" (%.0f,%.0f) #%06X %s, %d초",
-                step.x1, step.y1, step.wait.color, step.wait.appear ? "나타날 때까지" : "사라질 때까지",
-                step.wait.timeoutMs / 1000));
+        WaitCondition w = step.wait;
+        StringBuilder points = new StringBuilder();
+        for (int i = 0; i < w.pointCount(); i++) {
+            if (i > 0) points.append(w.any ? " 또는 " : " 그리고 ");
+            points.append(String.format(java.util.Locale.US, "(%.0f,%.0f) #%06X %s",
+                    w.pointX(i, step.x1), w.pointY(i, step.y1), w.pointColor(i),
+                    w.pointAppear(i) ? "나타남" : "사라짐"));
+        }
+        listener.log("색 대기 시작: 단계 " + (index + 1) + " " + points + String.format(java.util.Locale.US, ", %d초",
+                w.timeoutMs / 1000));
         listener.onWait(index, step.wait.timeoutMs);
-        poll();
+        // 학습·검사 찍기를 기다리지 않는다. 시스템 제한이 풀리는 즉시 첫 검사.
+        long gap = SHOT_GAP_MS - (scheduler.now() - lastShotAt);
+        if (gap > 0) schedule(this::poll, gap);
+        else poll();
     }
 
     private void poll() {
@@ -230,13 +488,23 @@ public class MacroRunner {
         final int gen = generation;
         final Step step = steps.get(index);
         inFlight = true;
-        probe.sample(new int[]{Math.round(step.x1)}, new int[]{Math.round(step.y1)}, new ScreenProbe.Callback() {
+        lastShotAt = scheduler.now();
+        // 지점이 여럿이어도 화면은 한 장만 찍고 그 안에서 모두 읽는다
+        int n = step.wait.pointCount();
+        int[] xs = new int[n], ys = new int[n];
+        for (int i = 0; i < n; i++) {
+            xs[i] = Math.round(step.wait.pointX(i, step.x1));
+            ys[i] = Math.round(step.wait.pointY(i, step.y1));
+        }
+        probe.sample(xs, ys, new ScreenProbe.Callback() {
             @Override
             public void onColors(int[] argb) {
                 if (gen != generation) return;
                 inFlight = false;
-                if (step.wait.satisfiedBy(argb[0])) {
-                    listener.log(String.format("색 조건 맞음: 단계 %d, 읽은 색 #%06X", index + 1, argb[0] & 0xFFFFFF));
+                if (step.wait.satisfiedBy(argb)) {
+                    StringBuilder read = new StringBuilder();
+                    for (int c : argb) read.append(String.format(" #%06X", c & 0xFFFFFF));
+                    listener.log(String.format("색 조건 맞음: 단계 %d, 읽은 색%s", index + 1, read));
                     advanceStep();
                 } else {
                     waitMore(step);
@@ -362,6 +630,7 @@ public class MacroRunner {
 
     /** 현재 단계를 마치고 다음 단계(또는 다음 회차, 끝)로 */
     private void advanceStep() {
+        lastDone = steps.get(index).type == StepType.WAIT_COLOR ? -1 : index;
         index++;
         repeatsDone = 0;
         if (index <= options.end) {

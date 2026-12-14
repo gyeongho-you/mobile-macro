@@ -299,6 +299,10 @@ final class StepListPanel {
                 detail.setText(context.getString(R.string.row_detail_wait, pos, s.wait.color & 0xFFFFFF,
                         context.getString(s.wait.appear ? R.string.wait_appear : R.string.wait_disappear),
                         s.wait.timeoutMs / 1000));
+                if (s.wait.pointCount() > 1) {
+                    detail.append(" · " + context.getString(s.wait.any ? R.string.wait_points_any_short
+                            : R.string.wait_points_all_short, s.wait.pointCount()));
+                }
             } else {
                 detail.setText(context.getString(R.string.row_detail, pos, s.settings.repeatCount, s.settings.delayMs));
             }

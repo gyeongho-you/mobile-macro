@@ -31,11 +31,25 @@ public final class MacroScaler {
         int[] t = target(m, screenW, screenH);
         float sx = t[0] / (float) m.screenWidth, sy = t[1] / (float) m.screenHeight;
         float avg = (sx + sy) / 2f;
+        if (m.run != null && m.run.learnArea != null) m.run.learnArea.scale(sx, sy);
         for (Step s : m.steps) {
             s.x1 *= sx;
             s.y1 *= sy;
             s.x2 *= sx;
             s.y2 *= sy;
+            if (s.wait != null && s.wait.points != null) {
+                for (WaitPoint p : s.wait.points) {
+                    p.x *= sx;
+                    p.y *= sy;
+                }
+            }
+            if (s.expect != null && s.expect.area != null) s.expect.area.scale(sx, sy);
+            if (s.expect != null && s.expect.pixels != null) {
+                for (ExpectPixel p : s.expect.pixels) {
+                    p.x *= sx;
+                    p.y *= sy;
+                }
+            }
             if (s.settings != null) {
                 s.settings.randomDistancePx *= avg;
                 s.settings.normalize();

@@ -22,7 +22,10 @@ public class MacroRunnerWaitTest {
     /** 테스트가 화면 색을 정하고, 요청이 오면 바로 돌려준다. */
     private static final class FakeProbe implements ScreenProbe {
         int color = 0x000000;
+        /** 지점별 색 (null이면 모든 지점이 color) */
+        int[] colors;
         boolean fatal;
+        final List<Integer> pointCounts = new ArrayList<>();
         final List<Long> sampledAt = new ArrayList<>();
         private final FakeClock clock;
 
@@ -33,8 +36,16 @@ public class MacroRunnerWaitTest {
         @Override
         public void sample(int[] xs, int[] ys, Callback cb) {
             sampledAt.add(clock.now());
-            if (fatal) cb.onError("권한 없음", true);
-            else cb.onColors(new int[]{0xFF000000 | color});
+            pointCounts.add(xs.length);
+            if (fatal) {
+                cb.onError("권한 없음", true);
+                return;
+            }
+            int[] out = new int[xs.length];
+            for (int i = 0; i < out.length; i++) {
+                out[i] = 0xFF000000 | (colors != null && i < colors.length ? colors[i] : color);
+            }
+            cb.onColors(out);
         }
     }
 
@@ -102,6 +113,41 @@ public class MacroRunnerWaitTest {
         assertEquals(1, sink.sent.size());
         sink.complete();
         assertEquals(List.of(MacroRunner.EndReason.COMPLETED), ends);
+    }
+
+    @Test
+    public void severalPointsAreReadFromOneShotAndCombined() {
+        Step w = waitFor(0xFF0000, 20_000, WaitCondition.OnTimeout.STOP);
+        w.wait.points.add(new com.tapmacro.model.WaitPoint(70, 80, 0x00FF00, true));
+        w.wait.points.add(new com.tapmacro.model.WaitPoint(90, 99, 0x0000FF, true));
+        Macro m = new Macro();
+        m.steps.add(w);
+        m.steps.add(Step.tap(10, 10, noDelay()));
+        runner.start(m, RunOptions.all(2));
+        probe.colors = new int[]{0xFF0000, 0x00FF00, 0x000000}; // 3번만 안 맞음
+        clock.advance(0);
+        clock.advance(333);
+        assertEquals(0, sink.sent.size()); // 그리고: 아직
+        probe.colors = new int[]{0xFF0000, 0x00FF00, 0x0000FF};
+        clock.advance(333);
+        assertEquals(1, sink.sent.size());
+        // 검사마다 화면은 한 번, 세 지점을 함께 읽는다
+        for (int n : probe.pointCounts) assertEquals(3, n);
+        assertEquals(probe.pointCounts.size(), probe.sampledAt.size());
+    }
+
+    @Test
+    public void anyPointIsEnoughWithOr() {
+        Step w = waitFor(0xFF0000, 20_000, WaitCondition.OnTimeout.STOP);
+        w.wait.points.add(new com.tapmacro.model.WaitPoint(70, 80, 0x00FF00, true));
+        w.wait.any = true;
+        Macro m = new Macro();
+        m.steps.add(w);
+        m.steps.add(Step.tap(10, 10, noDelay()));
+        probe.colors = new int[]{0x000000, 0x00FF00}; // 2번만 맞음
+        runner.start(m, RunOptions.all(2));
+        clock.advance(0);
+        assertEquals(1, sink.sent.size());
     }
 
     @Test

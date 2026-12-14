@@ -38,6 +38,15 @@ final class StepDetailPanel {
 
         /** 스포이드: 오버레이를 숨기고 화면을 멈춘 채 위치·색을 고른다 ((x, y)에서 시작). */
         void eyedropper(float x, float y, EyedropperSession.Result result);
+
+        /** 이 매크로의 단계당 학습 점 수 */
+        int learnPixels();
+
+        /** 매크로 전체 학습 범위 (null = 화면 전체) */
+        com.tapmacro.model.LearnArea macroLearnArea();
+
+        /** 화면 위에 학습 범위 사각형을 그리게 한다 */
+        void pickArea(com.tapmacro.model.LearnArea initial, String title, AreaPickerSession.Result result);
     }
 
     /** 스포이드로 고른 위치 (저장을 눌러야 단계에 적용). 없으면 null. */
@@ -50,6 +59,7 @@ final class StepDetailPanel {
     private final SettingsForm form;
     private final View formRoot;
     private final WaitForm waitForm;
+    private final ExpectForm expectForm;
     private final TextView title, subtitle;
     private final View extra;
     /** 종류 바꾸기 (탭·스와이프 단계 하나를 볼 때만) */
@@ -72,6 +82,26 @@ final class StepDetailPanel {
         formRoot = content.findViewById(R.id.detailForm);
         form = new SettingsForm(formRoot);
         waitForm = new WaitForm(content.findViewById(R.id.waitForm));
+        expectForm = new ExpectForm(content.findViewById(R.id.expectForm));
+        expectForm.setPicker(this::pickNear);
+        expectForm.setAreaPicker((initial, result) -> {
+            if (single() == null) return;
+            hide(); // 창이 범위를 가리지 않게
+            host.pickArea(initial, context.getString(R.string.area_title_step), new AreaPickerSession.Result() {
+                @Override
+                public void picked(com.tapmacro.model.LearnArea area) {
+                    result.picked(area);
+                    attach();
+                }
+
+                @Override
+                public void cancelled() {
+                    result.cancelled();
+                    attach();
+                }
+            });
+        });
+        waitForm.setPicker(this::pickNear);
         waitForm.pickButton.setOnClickListener(v -> {
             Step s = single();
             if (s == null) return;
@@ -123,7 +153,9 @@ final class StepDetailPanel {
                 Step d = s.duplicate();
                 d.settings = host.defaultsFor(StepType.TAP);
                 com.tapmacro.model.WaitCondition w = new com.tapmacro.model.WaitCondition();
-                w.color = s.wait.color; // 색은 유지
+                w.color = s.wait.color; // 색과 함께 볼 지점은 유지
+                for (com.tapmacro.model.WaitPoint p : s.wait.points) w.points.add(p.copy());
+                w.any = s.wait.any;
                 d.wait = w;
                 waitForm.fill(d, host.steps());
             } else {
@@ -160,6 +192,34 @@ final class StepDetailPanel {
         menu.show(anchor);
     }
 
+    /** 스포이드: 창을 숨기고 near(없으면 고른 위치, 단계 위치) 근처에서 시작, 끝나면 창을 다시 띄운다 */
+    private void pickNear(float[] near, EyedropperSession.Result result) {
+        Step s = single();
+        if (s == null) return;
+        hide(); // 창이 캡처에 찍히지 않게
+        float sx = near != null ? near[0] : pickedPos != null ? pickedPos[0] : s.x1;
+        float sy = near != null ? near[1] : pickedPos != null ? pickedPos[1] : s.y1;
+        host.eyedropper(sx, sy, new EyedropperSession.Result() {
+            @Override
+            public void picked(int x, int y, int rgb) {
+                result.picked(x, y, rgb);
+                attach();
+            }
+
+            @Override
+            public void cancelled() {
+                result.cancelled();
+                attach();
+            }
+
+            @Override
+            public void unavailable() {
+                result.unavailable();
+                attach();
+            }
+        });
+    }
+
     void showSingle(int index) {
         pickedPos = null;
         targets = java.util.Collections.singletonList(index);
@@ -175,6 +235,9 @@ final class StepDetailPanel {
         chosenType = isWait ? null : s.type;
         formRoot.setVisibility(isWait ? View.GONE : View.VISIBLE);
         waitForm.root.setVisibility(isWait ? View.VISIBLE : View.GONE);
+        boolean showExpect = !isWait && com.tapmacro.VerifyPrefs.enabled(context);
+        expectForm.root.setVisibility(showExpect ? View.VISIBLE : View.GONE);
+        if (showExpect) expectForm.fill(s, host.steps(), host.learnPixels(), host.macroLearnArea());
         if (isWait) {
             waitForm.fill(s, host.steps());
         } else {
@@ -198,6 +261,7 @@ final class StepDetailPanel {
         subtitle.setText(R.string.bulk_desc);
         formRoot.setVisibility(View.VISIBLE);
         waitForm.root.setVisibility(View.GONE);
+        expectForm.root.setVisibility(View.GONE);
         typeGroup.setVisibility(View.GONE);
         chosenType = null;
         form.setBulk(true);
@@ -269,6 +333,7 @@ final class StepDetailPanel {
             Step st = steps.get(targets.get(0));
             StepSettings edited = st.settings.copy();
             if (!form.readInto(edited)) return false;
+            if (expectForm.root.getVisibility() == View.VISIBLE && !expectForm.readInto(st, steps)) return false;
             st.settings = edited;
             if (chosenType != null && chosenType != st.type) changeType(st, chosenType);
         } else {

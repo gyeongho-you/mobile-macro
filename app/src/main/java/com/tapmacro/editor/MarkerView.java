@@ -328,6 +328,14 @@ public class MarkerView extends View {
             if (s.type != StepType.SWIPE) continue;
             drawSwipe(canvas, s, i);
         }
+        // 색 대기의 추가 확인 지점: 첫 지점에서 가는 선 + 기다리는 색 작은 고리
+        for (int i = 0; i < steps.size(); i++) {
+            if (!visible[i]) continue;
+            Step s = steps.get(i);
+            if (s.type != StepType.WAIT_COLOR || s.wait == null || s.wait.points == null) continue;
+            boolean faded = done(i) && i != highlight;
+            for (com.tapmacro.model.WaitPoint p : s.wait.points) drawWaitPoint(canvas, s, p, faded);
+        }
         // 시작점(번호) 동그라미
         for (MarkerLayout.Group g : groups) {
             int first = g.members.get(0);
@@ -352,10 +360,30 @@ public class MarkerView extends View {
             // 색을 확인하는 점 둘레만 비워 둔다 (보이든 안 보이든 모든 색 대기 단계)
             float hr = dp(HOLE_DP);
             for (Step s : steps) {
-                if (s.type == StepType.WAIT_COLOR) canvas.drawCircle(s.x1, s.y1, hr, hole);
+                if (s.type != StepType.WAIT_COLOR) continue;
+                canvas.drawCircle(s.x1, s.y1, hr, hole);
+                if (s.wait != null && s.wait.points != null) {
+                    for (com.tapmacro.model.WaitPoint p : s.wait.points) canvas.drawCircle(p.x, p.y, hr, hole);
+                }
             }
         }
         canvas.restoreToCount(layer);
+    }
+
+    private void drawWaitPoint(Canvas canvas, Step s, com.tapmacro.model.WaitPoint p, boolean faded) {
+        float a = faded ? DONE_ALPHA : 1f;
+        float rr = radius * 0.55f;
+        contrast.setAlpha(Math.round(0x80 * a));
+        canvas.drawLine(s.x1, s.y1, p.x, p.y, contrast);
+        waitRing.setColor(withAlpha(0xFF000000 | p.color, a));
+        canvas.drawCircle(p.x, p.y, rr, waitRing);
+        canvas.drawCircle(p.x, p.y, rr + dp(2.5f), contrast);
+        canvas.drawCircle(p.x, p.y, rr - dp(2.5f), contrast);
+        if (!p.appear) {
+            // 사라질 때까지: 사선 하나
+            canvas.drawLine(p.x - rr * 0.7f, p.y + rr * 0.7f, p.x + rr * 0.7f, p.y - rr * 0.7f, contrast);
+        }
+        contrast.setAlpha(0x80);
     }
 
     /** 색 확인 지점 둘레에 비워 두는 반지름 */

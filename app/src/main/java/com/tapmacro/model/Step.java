@@ -16,6 +16,8 @@ public class Step {
     public StepSettings settings;
     /** 색 대기 조건 (WAIT_COLOR일 때만) */
     public WaitCondition wait;
+    /** 탭·스와이프: 단계를 마친 뒤 기대 화면 (학습 및 정확도 향상). 없으면 null. */
+    public StepExpect expect;
 
     public Step() {
         // Gson용
@@ -65,6 +67,7 @@ public class Step {
         s.y2 = y2;
         s.settings = settings.copy();
         s.wait = wait != null ? wait.copy() : null;
+        s.expect = expect != null ? expect.copy() : null;
         return s;
     }
 
@@ -83,6 +86,11 @@ public class Step {
             wait.normalize();
         } else {
             wait = null;
+        }
+        if (type == StepType.WAIT_COLOR) expect = null;
+        else if (expect != null) {
+            expect.normalize();
+            if (expect.isEmpty() && expect.onFail == StepExpect.OnFail.RETRY) expect = null;
         }
     }
 

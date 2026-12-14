@@ -86,6 +86,12 @@ public final class MacroDialogs {
      */
     public static Dialog stacked(Context c, String title, String message, String[] labels,
                                  Runnable[] actions, boolean cancelable) {
+        return stacked(c, title, message, labels, actions, cancelable, false, null);
+    }
+
+    /** overlay면 다른 앱 위(접근성 창)로 띄운다. 바깥을 눌러 닫으면 onCancel. */
+    public static Dialog stacked(Context c, String title, String message, String[] labels,
+                                 Runnable[] actions, boolean cancelable, boolean overlay, Runnable onCancel) {
         View content = LayoutInflater.from(c).inflate(R.layout.dialog_stacked, null);
         ((TextView) content.findViewById(R.id.txtMessage)).setText(message);
         LinearLayout box = content.findViewById(R.id.buttons);
@@ -105,7 +111,8 @@ public final class MacroDialogs {
             });
             box.addView(b);
         }
-        d.show();
+        if (onCancel != null) d.setOnCancelListener(x -> onCancel.run());
+        show(d, overlay, false);
         return d;
     }
 

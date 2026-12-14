@@ -62,6 +62,9 @@ public final class RunPrefs {
         o.loopCount = s.loopCount;
         o.timeLimitMs = s.timeLimitMin * 60_000L;
         o.batchFastTaps = s.batchFastTaps;
+        o.verifyMode = s.verifyMode;
+        o.learnPixels = s.learnPixels;
+        o.learnArea = s.learnArea != null ? s.learnArea.copy() : null;
         return o;
     }
 }

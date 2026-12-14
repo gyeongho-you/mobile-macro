@@ -34,6 +34,18 @@ class ControlOverlay {
     private ImageView pauseButton;
     private android.widget.TextView waitText;
     private android.widget.TextView progressText;
+    /** 실행된 시간 / 총 시간 */
+    private android.widget.TextView timeText;
+    private final android.os.Handler clockHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private java.util.function.LongSupplier elapsed;
+    private com.tapmacro.engine.RunEstimate estimate;
+    private final Runnable clockTick = new Runnable() {
+        @Override
+        public void run() {
+            updateTime();
+            clockHandler.postDelayed(this, 1000);
+        }
+    };
     private android.widget.ProgressBar progressBar;
     private String lastProgress = "";
     /** 피할 점들. 새로 실행할 때 정해 주면 다음 show에서 자리를 잡는다. */
@@ -65,6 +77,7 @@ class ControlOverlay {
                     v -> actions.onStop());
             bar.setDanger(stop);
             progressText = bar.addText();
+            timeText = bar.addText();
             waitText = bar.addText();
             progressBar = bar.addProgress();
         }
@@ -102,10 +115,14 @@ class ControlOverlay {
 
     /** 진행·대기 글자가 가장 길게 붙었을 때의 막대 크기 {w, h} */
     private int[] largestSize() {
-        CharSequence p = progressText.getText(), wt = waitText.getText();
+        CharSequence p = progressText.getText(), wt = waitText.getText(), tt = timeText.getText();
         int pv = progressText.getVisibility(), wv = waitText.getVisibility(), bv = progressBar.getVisibility();
-        progressText.setText(context.getString(R.string.run_progress_loop, 9999, 9999, 9999, 9999));
+        int tv = timeText.getVisibility();
+        progressText.setText(context.getString(R.string.verify_learn_short) + " · "
+                + context.getString(R.string.run_progress_loop, 9999, 9999, 9999, 9999));
         waitText.setText(context.getString(R.string.wait_remaining, 3600));
+        timeText.setText(context.getString(R.string.run_time_total_wait, "99:59:59", "99:59:59"));
+        timeText.setVisibility(android.view.View.VISIBLE);
         progressText.setVisibility(android.view.View.VISIBLE);
         waitText.setVisibility(android.view.View.VISIBLE);
         progressBar.setVisibility(android.view.View.VISIBLE);
@@ -113,6 +130,8 @@ class ControlOverlay {
         int[] wh = {bar.view.getMeasuredWidth(), bar.view.getMeasuredHeight()};
         progressText.setText(p);
         waitText.setText(wt);
+        timeText.setText(tt);
+        timeText.setVisibility(tv);
         progressText.setVisibility(pv);
         waitText.setVisibility(wv);
         progressBar.setVisibility(bv);
@@ -130,8 +149,32 @@ class ControlOverlay {
         android.widget.Toast.makeText(context, R.string.control_bar_covers, android.widget.Toast.LENGTH_SHORT).show();
     }
 
+    /** 실행 시작: 총 시간 어림과 실행된 시간을 읽을 곳. 1초마다 갱신한다. */
+    void startClock(com.tapmacro.engine.RunEstimate e, java.util.function.LongSupplier elapsedMs) {
+        estimate = e;
+        elapsed = elapsedMs;
+        clockHandler.removeCallbacks(clockTick);
+        clockHandler.post(clockTick);
+    }
+
+    private void updateTime() {
+        if (timeText == null || elapsed == null) return;
+        String done = com.tapmacro.engine.RunEstimate.clock(elapsed.getAsLong());
+        String s;
+        if (estimate == null || estimate.totalMs < 0) s = done;
+        else {
+            String all = com.tapmacro.engine.RunEstimate.clock(estimate.totalMs);
+            s = context.getString(estimate.hasWait ? R.string.run_time_total_wait : R.string.run_time_total, done, all);
+        }
+        timeText.setText(s);
+        timeText.setVisibility(android.view.View.VISIBLE);
+    }
+
     void hide() {
         if (bar != null) bar.hide();
+        clockHandler.removeCallbacks(clockTick);
+        elapsed = null;
+        if (timeText != null) timeText.setVisibility(android.view.View.GONE);
         lastProgress = "";
         if (progressText != null) progressText.setVisibility(android.view.View.GONE);
         if (progressBar != null) progressBar.setVisibility(android.view.View.GONE);
@@ -141,12 +184,21 @@ class ControlOverlay {
      * 진행 표시. pos는 구간 안에서 1부터, loopCount 0은 무한.
      * 글자가 바뀔 때만 다시 그린다 (빠른 연타에서도 막대를 매번 그리지 않게).
      */
+    /** 실행 막대 진행 글자 앞에 붙는 말 ("학습 · " 등). 없으면 "". */
+    private String modePrefix = "";
+
+    void setModeLabel(String label) {
+        modePrefix = label == null || label.isEmpty() ? "" : label + " · ";
+        lastProgress = null;
+    }
+
     void setProgress(int pos, int total, int loop, int loopCount) {
         if (progressText == null || total <= 0) return;
         String s;
         if (loopCount == 1) s = context.getString(R.string.run_progress, pos, total);
         else if (loopCount == 0) s = context.getString(R.string.run_progress_loop_inf, pos, total, loop);
         else s = context.getString(R.string.run_progress_loop, pos, total, loop, loopCount);
+        s = modePrefix + s;
         if (s.equals(lastProgress)) return;
         lastProgress = s;
         progressText.setText(s);

@@ -226,12 +226,21 @@ public class MacroService extends AccessibilityService implements GestureSink {
         return true;
     }
 
+    /** 편집기가 열려 있으면 그 매크로의 학습 기록을 지우고 true */
+    public boolean resetLearning() {
+        if (editor == null || !editor.isOpen()) return false;
+        editor.resetLearning(null);
+        return true;
+    }
+
     public boolean isEditorOpen() {
         return editor != null && editor.isOpen();
     }
 
     /** 조작 막대의 진행 표시용: 실행 구간과 지금 회차 */
     private int runFirst, runTotal = 1, runLoop = 1, runLoopCount = 1;
+    /** 진행 막대의 총 시간 어림 */
+    private com.tapmacro.engine.RunEstimate runEstimate;
 
     public boolean startMacro(Macro macro, RunOptions options) {
         runFirst = Math.max(0, options.start);
@@ -240,6 +249,14 @@ public class MacroService extends AccessibilityService implements GestureSink {
         runLoopCount = options.loopCount;
         dimWhileRunning = macro.run != null && macro.run.dimScreen;
         if (overlay != null) overlay.setAvoidPoints(BarPlacer.points(macro.steps, options.start, options.end));
+        runEstimate = com.tapmacro.engine.RunEstimate.of(macro.steps, options);
+        if (!VerifyPrefs.enabled(this)) options.verifyMode = com.tapmacro.model.RunSettings.VERIFY_OFF;
+        if (overlay != null) {
+            overlay.setModeLabel(options.verifyMode == com.tapmacro.model.RunSettings.VERIFY_LEARN
+                    ? getString(R.string.verify_learn_short)
+                    : options.verifyMode == com.tapmacro.model.RunSettings.VERIFY_CHECK
+                    ? getString(R.string.verify_check_short) : "");
+        }
         // Android 10 이하에서 색 대기가 있으면 먼저 화면 캡처 동의를 받는다
         if (Build.VERSION.SDK_INT < 30 && hasWaitStep(macro, options) && ProjectionProbe.active() == null) {
             pendingMacro = macro;
@@ -430,7 +447,10 @@ public class MacroService extends AccessibilityService implements GestureSink {
         public void onStateChanged(MacroRunner.State state) {
             if (state == MacroRunner.State.RUNNING) PerfMonitor.get(MacroService.this).start();
             if (state == MacroRunner.State.IDLE) overlay.hide();
-            else overlay.show(state == MacroRunner.State.PAUSED, dimWhileRunning);
+            else {
+                overlay.show(state == MacroRunner.State.PAUSED, dimWhileRunning);
+                if (state == MacroRunner.State.RUNNING) overlay.startClock(runEstimate, runner::activeElapsedMs);
+            }
             if (editor != null) editor.onRunStateChanged(state);
             if (uiListener != null) uiListener.onStateChanged(state);
         }
@@ -466,9 +486,12 @@ public class MacroService extends AccessibilityService implements GestureSink {
             else if (reason == MacroRunner.EndReason.PROBE_FAILED) msg = R.string.end_probe_failed;
             else if (reason == MacroRunner.EndReason.TOO_MANY_CANCELS) msg = R.string.end_cancels;
             else if (reason == MacroRunner.EndReason.DISPATCH_FAILED) msg = R.string.end_dispatch_failed;
+            else if (reason == MacroRunner.EndReason.VERIFY_FAILED) msg = R.string.end_verify_failed;
             if (msg != 0) Toast.makeText(MacroService.this, msg, Toast.LENGTH_LONG).show();
             PerfMonitor.get(MacroService.this).stop(reason.name());
             if (uiListener != null) uiListener.onFinished(reason);
+            com.tapmacro.engine.LearnSession learned = runner.takeLearnSession();
+            if (learned != null && !learned.isEmpty()) offerLearning(learned);
         }
 
         @Override
@@ -487,6 +510,30 @@ public class MacroService extends AccessibilityService implements GestureSink {
             }
         }
     };
+
+    /** 학습 실행이 끝나면 이번 기록을 남길지 묻는다. 닫으면 버린다. */
+    private void offerLearning(com.tapmacro.engine.LearnSession s) {
+        android.content.Context themed = new android.view.ContextThemeWrapper(this, R.style.Theme_TapMacro);
+        String message = getString(R.string.learn_done_message, s.candidateSteps, s.recordedSteps(), s.shots());
+        MacroDialogs.stacked(themed, getString(R.string.learn_done_title), message,
+                new String[]{getString(R.string.learn_apply), getString(R.string.learn_discard)},
+                new Runnable[]{() -> applyLearning(s), () -> log("학습 기록 버림")},
+                true, true, () -> log("학습 기록 버림"));
+    }
+
+    private void applyLearning(com.tapmacro.engine.LearnSession s) {
+        int[] r;
+        if (editor != null && editor.isOpen()) {
+            r = editor.applyLearning(s);
+        } else {
+            MacroStore store = new MacroStore(this, new DefaultsStore(this));
+            Macro m = store.loadCurrent();
+            r = s.applyTo(m.steps, s.learnPixels, s.learnArea);
+            store.saveCurrent(m);
+        }
+        log("학습 적용: 새로 검사 가능 " + r[0] + "단계, 검사 가능 " + r[1] + "단계");
+        Toast.makeText(this, getString(R.string.learn_applied, r[0], r[1]), Toast.LENGTH_LONG).show();
+    }
 
     private void log(String message) {
         RunLog.INSTANCE.add(message);

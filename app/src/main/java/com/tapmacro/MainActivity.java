@@ -62,6 +62,14 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(new Intent(this, HelpActivity.class));
                 return true;
             }
+            if (item.getItemId() == R.id.menuVerify) {
+                boolean on = !VerifyPrefs.enabled(this);
+                VerifyPrefs.setEnabled(this, on);
+                item.setChecked(on);
+                renderVerify();
+                Toast.makeText(this, on ? R.string.verify_on_toast : R.string.verify_off_toast, Toast.LENGTH_SHORT).show();
+                return true;
+            }
             if (item.getItemId() == R.id.menuTouchTest) {
                 startActivity(new Intent(this, TouchTestActivity.class));
                 return true;
@@ -276,7 +284,10 @@ public class MainActivity extends AppCompatActivity {
 
     private TextInputLayout fLoopCount, fTimeLimit;
     private MaterialSwitch swDim, swBatch, swInfinite;
-    private MaterialButtonToggleGroup endToggle;
+    private MaterialButtonToggleGroup endToggle, verifyToggle;
+    private View verifyBox;
+    private android.widget.TextView verifyStatus;
+    private TextInputLayout fLearnPixels;
     private View repeatRow;
     private boolean filling;
     /** "1번부터 다시"로 바꿨을 때 처음 채울 횟수 */
@@ -290,6 +301,14 @@ public class MainActivity extends AppCompatActivity {
         swInfinite = findViewById(R.id.swInfinite);
         endToggle = findViewById(R.id.endToggle);
         repeatRow = findViewById(R.id.repeatRow);
+        verifyBox = findViewById(R.id.verifyBox);
+        verifyToggle = findViewById(R.id.verifyToggle);
+        verifyStatus = findViewById(R.id.verifyStatus);
+        fLearnPixels = findViewById(R.id.fLearnPixels);
+        verifyToggle.addOnButtonCheckedListener((g, id, checked) -> {
+            if (checked) saveRunSettings();
+        });
+        findViewById(R.id.btnVerifyReset).setOnClickListener(v -> confirmResetLearning());
         swDim.setOnCheckedChangeListener((b, c) -> saveRunSettings());
         swBatch.setOnCheckedChangeListener((b, c) -> saveRunSettings());
         swInfinite.setOnCheckedChangeListener((b, c) -> {
@@ -317,6 +336,9 @@ public class MainActivity extends AppCompatActivity {
         fTimeLimit.getEditText().setText(String.valueOf(r.timeLimitMin));
         swDim.setChecked(r.dimScreen);
         swBatch.setChecked(r.batchFastTaps);
+        fLearnPixels.getEditText().setText(String.valueOf(r.learnPixels));
+        verifyToggle.check(r.verifyMode == RunSettings.VERIFY_LEARN ? R.id.btnVerifyLearn
+                : r.verifyMode == RunSettings.VERIFY_CHECK ? R.id.btnVerifyCheck : R.id.btnVerifyOff);
         filling = false;
     }
 
@@ -337,6 +359,11 @@ public class MainActivity extends AppCompatActivity {
         r.timeLimitMin = parseNonNegative(fTimeLimit, r.timeLimitMin);
         r.dimScreen = swDim.isChecked();
         r.batchFastTaps = swBatch.isChecked();
+        r.learnPixels = parseRange(fLearnPixels, r.learnPixels,
+                com.tapmacro.model.StepExpect.MIN_LEARN_PIXELS, com.tapmacro.model.StepExpect.MAX_LEARN_PIXELS);
+        int vid = verifyToggle.getCheckedButtonId();
+        r.verifyMode = vid == R.id.btnVerifyLearn ? RunSettings.VERIFY_LEARN
+                : vid == R.id.btnVerifyCheck ? RunSettings.VERIFY_CHECK : RunSettings.VERIFY_OFF;
         return r;
     }
 
@@ -356,7 +383,50 @@ public class MainActivity extends AppCompatActivity {
 
     private static boolean same(RunSettings a, RunSettings b) {
         return a.loopCount == b.loopCount && a.timeLimitMin == b.timeLimitMin
-                && a.dimScreen == b.dimScreen && a.batchFastTaps == b.batchFastTaps;
+                && a.dimScreen == b.dimScreen && a.batchFastTaps == b.batchFastTaps
+                && a.verifyMode == b.verifyMode && a.learnPixels == b.learnPixels;
+    }
+
+    /** 학습 및 정확도 향상: 켰을 때만 보이고, 검사할 수 있는 단계 수를 보여 준다 */
+    private void renderVerify() {
+        boolean on = VerifyPrefs.enabled(this);
+        verifyBox.setVisibility(on ? View.VISIBLE : View.GONE);
+        android.view.MenuItem item = ((com.google.android.material.appbar.MaterialToolbar) findViewById(R.id.toolbar))
+                .getMenu().findItem(R.id.menuVerify);
+        if (item != null) item.setChecked(on);
+        if (!on || macro == null) return;
+        int total = 0, ready = 0, learned = 0;
+        for (com.tapmacro.model.Step s : macro.steps) {
+            if (s.type == com.tapmacro.model.StepType.WAIT_COLOR) continue;
+            total++;
+            if (s.expect != null) {
+                if (s.expect.ready(macro.run.learnPixels, macro.run.learnArea)) ready++;
+                if (!s.expect.isEmpty()) learned++;
+            }
+        }
+        com.tapmacro.model.LearnArea a = macro.run.learnArea;
+        String where = a == null ? getString(R.string.area_full_screen)
+                : getString(R.string.area_rect, Math.round(a.left), Math.round(a.top), Math.round(a.right), Math.round(a.bottom));
+        verifyStatus.setText(getString(R.string.verify_status, ready, total, learned) + "\n"
+                + getString(R.string.verify_area_macro, where));
+    }
+
+    private void confirmResetLearning() {
+        MacroDialogs.stacked(this, getString(R.string.verify_reset_all), getString(R.string.verify_reset_all_message),
+                new String[]{getString(R.string.verify_reset), getString(R.string.cancel)},
+                new Runnable[]{() -> {
+                    MacroService s = MacroService.get();
+                    if (s == null || !s.resetLearning()) {
+                        Macro current = store.loadCurrent();
+                        for (com.tapmacro.model.Step st : current.steps) {
+                            if (st.expect != null) st.expect.resetLearned();
+                        }
+                        store.saveCurrent(current);
+                    }
+                    macro = store.loadCurrent();
+                    renderVerify();
+                    Toast.makeText(this, R.string.verify_reset_done, Toast.LENGTH_SHORT).show();
+                }, null}, true);
     }
 
     private void showRunMenu(View anchor) {
@@ -376,6 +446,21 @@ public class MainActivity extends AppCompatActivity {
             return true;
         });
         menu.show();
+    }
+
+    /** min~max 숫자. 벗어나면 오류를 보이고 fallback */
+    private int parseRange(TextInputLayout f, int fallback, int min, int max) {
+        try {
+            int n = Integer.parseInt(String.valueOf(f.getEditText().getText()).trim());
+            if (n >= min && n <= max) {
+                f.setError(null);
+                return n;
+            }
+        } catch (NumberFormatException ignored) {
+            // 아래에서 오류 표시
+        }
+        f.setError(getString(R.string.err_range, min, max));
+        return fallback;
     }
 
     private static int parseNonNegative(TextInputLayout f, int fallback) {
@@ -470,6 +555,7 @@ public class MainActivity extends AppCompatActivity {
         btnMacroLeft.setText(linked ? R.string.btn_new_macro : R.string.btn_save_macro);
         btnMacroLeft.setIconResource(linked ? R.drawable.ic_add : R.drawable.ic_save);
         fillRunSettings(macro.run);
+        renderVerify();
         boolean editing = service != null && service.isEditorOpen();
         btnEdit.setText(editing ? R.string.edit_close : R.string.edit_start);
         btnEdit.setIconResource(editing ? R.drawable.ic_close : R.drawable.ic_play);

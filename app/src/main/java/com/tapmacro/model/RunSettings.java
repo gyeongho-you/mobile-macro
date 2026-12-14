@@ -13,6 +13,14 @@ public class RunSettings {
     public boolean dimScreen = false;
     /** 빠른 연타 묶음 */
     public boolean batchFastTaps = false;
+    /** 학습 및 정확도 향상: 0 끔, 1 학습, 2 검사 */
+    public int verifyMode = 0;
+    /** 단계당 학습 점 수 (직접 넣은 점은 따로 셈) */
+    public int learnPixels = StepExpect.DEFAULT_LEARN_PIXELS;
+    /** 매크로 전체 학습 범위. null = 화면 전체. 단계에 부분 범위가 있으면 그 단계는 그것을 쓴다. */
+    public LearnArea learnArea;
+
+    public static final int VERIFY_OFF = 0, VERIFY_LEARN = 1, VERIFY_CHECK = 2;
 
     public RunSettings copy() {
         RunSettings r = new RunSettings();
@@ -20,11 +28,19 @@ public class RunSettings {
         r.timeLimitMin = timeLimitMin;
         r.dimScreen = dimScreen;
         r.batchFastTaps = batchFastTaps;
+        r.verifyMode = verifyMode;
+        r.learnPixels = learnPixels;
+        r.learnArea = learnArea != null ? learnArea.copy() : null;
         return r;
     }
 
     public void normalize() {
         loopCount = Math.max(0, Math.min(999_999, loopCount));
         timeLimitMin = Math.max(0, Math.min(9_999, timeLimitMin));
+        // 옛 파일에는 없어서 0으로 읽힌다
+        learnArea = LearnArea.clean(learnArea);
+        if (learnPixels == 0) learnPixels = StepExpect.DEFAULT_LEARN_PIXELS;
+        learnPixels = Math.max(StepExpect.MIN_LEARN_PIXELS, Math.min(StepExpect.MAX_LEARN_PIXELS, learnPixels));
+        if (verifyMode < VERIFY_OFF || verifyMode > VERIFY_CHECK) verifyMode = VERIFY_OFF;
     }
 }

@@ -185,6 +185,10 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             eyedropperSession.dismiss();
             eyedropperSession = null;
         }
+        if (areaSession != null) {
+            areaSession.dismiss();
+            areaSession = null;
+        }
         if (moreMenu != null) moreMenu.dismiss();
         detail.hide();
         list.hide();
@@ -456,6 +460,9 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             customize.show();
         });
         m.add(themed.getString(R.string.bar_defaults), this::openDefaults);
+        if (com.tapmacro.VerifyPrefs.enabled(themed)) {
+            m.add(themed.getString(R.string.area_menu_macro), this::pickMacroLearnArea);
+        }
         m.add(themed.getString(R.string.bar_save), this::saveToLibrary);
         m.divider();
         m.add(themed.getString(R.string.bar_clear_all), this::confirmClearAll);
@@ -719,6 +726,77 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     // ---- 스포이드: 오버레이를 모두 숨긴 뒤 한 장 찍어 멈추고, 짚은 점의 위치·색을 고른다 ----
 
+    private AreaPickerSession areaSession;
+
+    @Override
+    public com.tapmacro.model.LearnArea macroLearnArea() {
+        return macro.run != null ? macro.run.learnArea : null;
+    }
+
+    /** 학습 범위 고르기: 오버레이를 숨기고 화면 위에 사각형을 그리게 한다 */
+    @Override
+    public void pickArea(com.tapmacro.model.LearnArea initial, String title, AreaPickerSession.Result result) {
+        if (areaSession != null) return;
+        capturing = true;
+        markers.setVisibility(View.INVISIBLE);
+        applyTouch();
+        toolbar.hide();
+        ghostHandle.hide();
+        boolean listWasShown = list.isShown();
+        boolean displayWasShown = display.isShown();
+        list.hide();
+        display.hide();
+        Runnable restore = () -> {
+            capturing = false;
+            areaSession = null;
+            if (!open) return;
+            markers.setVisibility(View.VISIBLE);
+            if (!running) {
+                toolbar.show();
+                if (ghost) ghostHandle.show();
+            }
+            if (listWasShown) list.show();
+            if (displayWasShown) display.show();
+            applyTouch();
+        };
+        areaSession = new AreaPickerSession(themed, wm, initial, title, new AreaPickerSession.Result() {
+            @Override
+            public void picked(com.tapmacro.model.LearnArea area) {
+                restore.run();
+                if (open) result.picked(area);
+            }
+
+            @Override
+            public void cancelled() {
+                restore.run();
+                if (open) result.cancelled();
+            }
+        });
+        areaSession.show();
+    }
+
+    /** ⋯ 메뉴: 매크로 전체 학습 범위 */
+    private void pickMacroLearnArea() {
+        pickArea(macroLearnArea(), themed.getString(R.string.area_title_macro), new AreaPickerSession.Result() {
+            @Override
+            public void picked(com.tapmacro.model.LearnArea area) {
+                macro.run.learnArea = area;
+                saveNow();
+                Toast.makeText(themed, area == null ? R.string.area_saved_full : R.string.area_saved,
+                        Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void cancelled() {
+            }
+        });
+    }
+
+    @Override
+    public int learnPixels() {
+        return macro.run != null ? macro.run.learnPixels : com.tapmacro.model.StepExpect.DEFAULT_LEARN_PIXELS;
+    }
+
     @Override
     public void eyedropper(float x, float y, EyedropperSession.Result result) {
         capturing = true;
@@ -825,6 +903,23 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     /** 첫 화면에서 실행 설정을 바꿨을 때 (편집기가 들고 있는 매크로가 덮어쓰지 않게) */
     public void applyRunSettings(com.tapmacro.model.RunSettings run) {
         macro.run = run.copy();
+        saveNow();
+    }
+
+    /** 학습 기록을 지금 매크로에 더하고 저장한다. */
+    public int[] applyLearning(com.tapmacro.engine.LearnSession s) {
+        int[] r = s.applyTo(macro.steps, s.learnPixels, s.learnArea);
+        onStepsChanged();
+        saveNow();
+        return r;
+    }
+
+    /** 학습한 픽셀을 지운다 (직접 넣은 것은 남김). stepId가 null이면 모든 단계. */
+    public void resetLearning(String stepId) {
+        for (Step s : macro.steps) {
+            if (s.expect != null && (stepId == null || stepId.equals(s.id))) s.expect.resetLearned();
+        }
+        onStepsChanged();
         saveNow();
     }
 
