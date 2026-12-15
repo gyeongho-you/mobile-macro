@@ -252,6 +252,9 @@ public class MacroService extends AccessibilityService implements GestureSink {
 
     /** 이번 실행의 학습·검사 모드 (끝났을 때 검사 결과를 매크로에 적기 위해) */
     private int runVerifyMode;
+    /** 실행한 매크로 (학습·검사 결과를 다른 매크로에 적지 않게) */
+    private String runLinkedId;
+    private final java.util.Set<String> runStepIds = new java.util.HashSet<>();
 
     /**
      * 앱 설정에서 툴바·실행 막대 꾸미기, 표시 옵션, 학습 기능 켜기를 바꿨을 때.
@@ -281,6 +284,9 @@ public class MacroService extends AccessibilityService implements GestureSink {
         // 시작 안내 토스트는 띄우지 않는다: 학습·검사 화면에 함께 찍힐 수 있다. 모드는 실행 막대에 보인다.
         if (overlay != null) overlay.setMode(options.verifyMode);
         runVerifyMode = options.verifyMode;
+        runLinkedId = new MacroStore(this, new DefaultsStore(this)).linkedId();
+        runStepIds.clear();
+        for (com.tapmacro.model.Step st : macro.steps) runStepIds.add(st.id);
         // Android 10 이하에서 색 대기가 있거나 학습·검사 모드면 먼저 화면 캡처 동의를 받는다
         boolean needsScreen = hasWaitStep(macro, options)
                 || options.verifyMode != com.tapmacro.model.RunSettings.VERIFY_OFF;
@@ -552,7 +558,9 @@ public class MacroService extends AccessibilityService implements GestureSink {
             else if (reason == MacroRunner.EndReason.TOO_MANY_CANCELS) msg = R.string.end_cancels;
             else if (reason == MacroRunner.EndReason.DISPATCH_FAILED) msg = R.string.end_dispatch_failed;
             else if (reason == MacroRunner.EndReason.VERIFY_FAILED) msg = R.string.end_verify_failed;
-            if (msg != 0) Toast.makeText(MacroService.this, msg, Toast.LENGTH_LONG).show();
+            // 서비스가 꺼지는 중(접근성 끔)이면 창·안내를 띄우지 않는다: 창 토큰이 이미 없어 튕길 수 있다
+            boolean closing = instance != MacroService.this;
+            if (msg != 0 && !closing) Toast.makeText(MacroService.this, msg, Toast.LENGTH_LONG).show();
             PerfMonitor.get(MacroService.this).stop(reason.name());
             if (uiListener != null) uiListener.onFinished(reason);
             if (runVerifyMode == com.tapmacro.model.RunSettings.VERIFY_CHECK && runner.verifyChecks() > 0) {
@@ -560,7 +568,9 @@ public class MacroService extends AccessibilityService implements GestureSink {
             }
             com.tapmacro.engine.LearnSession learned = runner.takeLearnSession();
             if (learned != null) log("학습 기록: " + learned.summary());
-            if (learned != null && !learned.isEmpty()) offerLearning(learned);
+            if (closing) {
+                if (learned != null && !learned.isEmpty()) log("서비스 종료로 학습 기록 버림");
+            } else if (learned != null && !learned.isEmpty()) offerLearning(learned);
             else if (learned != null && msg == 0 && reason != MacroRunner.EndReason.STOPPED) {
                 // 실패로 끝났으면 그 안내가 이미 떴고, 직접 정지했으면 실행 로그에 남긴다
                 int why = learned.candidateSteps == 0 ? R.string.learn_nothing_no_target
@@ -597,7 +607,22 @@ public class MacroService extends AccessibilityService implements GestureSink {
                 true, true, () -> log("학습 기록 버림"));
     }
 
+    /** 지금 열린 매크로가 실행했던 매크로와 같은지 (그 사이 새 매크로를 시작하거나 다른 매크로를 열지 않았는지) */
+    private boolean sameMacroAsRun() {
+        flushEditor();
+        MacroStore store = new MacroStore(this, new DefaultsStore(this));
+        if (!java.util.Objects.equals(store.linkedId(), runLinkedId)) return false;
+        if (runStepIds.isEmpty()) return true;
+        for (com.tapmacro.model.Step st : store.loadCurrent().steps) if (runStepIds.contains(st.id)) return true;
+        return false;
+    }
+
     private void applyLearning(com.tapmacro.engine.LearnSession s) {
+        if (!sameMacroAsRun()) {
+            log("학습 적용 안 함: 실행한 매크로가 아님");
+            Toast.makeText(this, R.string.learn_other_macro, Toast.LENGTH_LONG).show();
+            return;
+        }
         int[] r;
         if (editor != null && editor.isOpen()) {
             r = editor.applyLearning(s);
@@ -622,6 +647,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
 
     /** 검사 실행 결과를 지금 매크로의 학습 정보에 적는다 */
     private void recordCheck(boolean failed, int retries) {
+        if (!sameMacroAsRun()) return;
         if (editor != null && editor.isOpen()) {
             editor.recordCheck(failed, retries);
             return;

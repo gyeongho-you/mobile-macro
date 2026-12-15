@@ -13,6 +13,7 @@ import com.tapmacro.editor.OverlayPrefs;
 public class DisplayOptionsActivity extends AppCompatActivity {
 
     private OverlayPrefs prefs;
+    private Runnable refill;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -25,7 +26,15 @@ public class DisplayOptionsActivity extends AppCompatActivity {
         content.setElevation(0);
         scroll.addView(content);
         setContentView(scroll);
-        DisplayPanel.bind(this, content, prefs, () -> { }, this::finish);
+        refill = DisplayPanel.bind(this, content, prefs, () -> { }, this::finish);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // 이 화면이 뒤에 있는 동안 편집 툴바에서 바꾼 값을 다시 읽는다 (나갈 때 옛 값으로 덮지 않게)
+        prefs.copyFrom(OverlayPrefs.load(this));
+        refill.run();
     }
 
     @Override

@@ -353,12 +353,20 @@ public class MacroRunner {
         verifyGate = false;
         Runnable h = heldAction;
         heldAction = null;
-        if (h != null && state == State.RUNNING) h.run();
+        if (h == null || state != State.RUNNING) return;
+        if (timeUp()) {
+            // 결과를 기다리는 사이 시간 제한이 지났다
+            listener.log("시간 제한 도달");
+            finish(EndReason.TIME_LIMIT);
+            return;
+        }
+        h.run();
     }
 
     private void resetShotState() {
         shotPendingDone = -1;
         shotPendingWrapped = false;
+        shotRemainingMs = 0;
         verifyGate = false;
         heldAction = null;
         deferredShotResult = null;
@@ -409,6 +417,11 @@ public class MacroRunner {
         shotPendingDone = done;
         shotPendingWrapped = wrapped;
         shotDueAt = scheduler.now() + delayMs;
+        if (state == State.PAUSED) {
+            // 일시정지 중에 제스처가 끝나 예약하게 된 찍기: 이어하기 때 이 간격으로 다시 예약한다
+            shotRemainingMs = delayMs;
+            return;
+        }
         scheduler.post(() -> {
             if (gen != generation || state != State.RUNNING || shotPendingDone != done) return;
             shotPendingDone = -1;
@@ -460,20 +473,20 @@ public class MacroRunner {
             }
         }
         final int gen = generation;
+        final LearnSession ls = learnSession;
         verifyShotInFlight = true;
         lastShotAt = now;
         probe.sample(xs, ys, new ScreenProbe.Callback() {
             @Override
             public void onColors(int[] argb) {
-                if (gen != generation) return;
+                if (gen != generation) {
+                    // 학습 기록은 실행이 끝난 뒤에 와도 남긴다 (적용은 끝난 뒤 묻는 창에서 하므로)
+                    if (checked == null) addLearnShot(ls, step, argb);
+                    return;
+                }
                 verifyShotInFlight = false;
                 if (checked == null) {
-                    LearnSession.Entry e = learnSession != null ? learnSession.entries.get(step.id) : null;
-                    if (e != null && argb.length >= e.xs.length && e.colors.size() < LearnSession.MAX_SHOTS_PER_STEP) {
-                        int[] rgb = new int[argb.length];
-                        for (int i = 0; i < argb.length; i++) rgb[i] = argb[i] & 0xFFFFFF;
-                        e.colors.add(rgb);
-                    }
+                    addLearnShot(ls, step, argb);
                 } else if (state == State.PAUSED) {
                     // 멈춰 둔 사이에 위치가 바뀌지 않게 이어하기 때 판정한다
                     deferredShotResult = () -> onVerifyResult(done, step, checked, argb, wrapped);
@@ -561,6 +574,15 @@ public class MacroRunner {
         double t = len2 <= 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
         double cx = ax + t * dx - x, cy = ay + t * dy - y;
         return Math.round(cx * cx + cy * cy);
+    }
+
+    private static void addLearnShot(LearnSession ls, Step step, int[] argb) {
+        LearnSession.Entry e = ls != null ? ls.entries.get(step.id) : null;
+        if (e != null && argb.length >= e.xs.length && e.colors.size() < LearnSession.MAX_SHOTS_PER_STEP) {
+            int[] rgb = new int[argb.length];
+            for (int i = 0; i < argb.length; i++) rgb[i] = argb[i] & 0xFFFFFF;
+            e.colors.add(rgb);
+        }
     }
 
     private void onVerifyResult(int done, Step step, java.util.List<com.tapmacro.model.ExpectPixel> checked, int[] argb,

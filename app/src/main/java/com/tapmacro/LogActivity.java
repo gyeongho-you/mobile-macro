@@ -37,7 +37,7 @@ public class LogActivity extends AppCompatActivity {
         toolbar.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == R.id.menuSave) {
                 String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-                saveLauncher.launch("tap-macro-log-" + stamp + ".txt");
+                SafeStart.launch(this, saveLauncher, "tap-macro-log-" + stamp + ".txt");
                 return true;
             }
             if (item.getItemId() == R.id.menuPerf) {
@@ -87,7 +87,7 @@ public class LogActivity extends AppCompatActivity {
             if (out == null) throw new IOException("열 수 없음");
             out.write(fullText().getBytes(StandardCharsets.UTF_8));
             Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             Toast.makeText(this, getString(R.string.export_failed, e.getMessage()), Toast.LENGTH_LONG).show();
         }
     }

@@ -61,14 +61,15 @@ final class AreaPickerSession {
         hint.setGravity(Gravity.CENTER);
         bar.addView(hint);
 
+        // 버튼 3개는 세로로 쌓는다 (좁은 화면·큰 글꼴에서 글자가 잘리지 않게)
         LinearLayout buttons = new LinearLayout(themed);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setOrientation(LinearLayout.VERTICAL);
+        buttons.addView(button(themed, R.string.area_ok, v -> finish(true)));
         buttons.addView(button(themed, R.string.area_full, v -> {
             area.rect.set(0, 0, screen.width, screen.height);
             area.invalidate();
         }));
         buttons.addView(button(themed, R.string.cancel, v -> finish(false)));
-        buttons.addView(button(themed, R.string.area_ok, v -> finish(true)));
         bar.addView(buttons);
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -85,9 +86,8 @@ final class AreaPickerSession {
         b.setTextColor(0xFFFFFFFF);
         b.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMarginStart(Overlays.dp(c, 4));
-        lp.setMarginEnd(Overlays.dp(c, 4));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Overlays.dp(c, 2);
         b.setLayoutParams(lp);
         return b;
     }

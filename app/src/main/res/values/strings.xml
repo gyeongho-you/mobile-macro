@@ -374,6 +374,8 @@
     <string name="learn_nothing">이번 실행에서는 학습할 화면을 찍지 못했어요. 단계 사이 간격이 0.08초보다 짧거나, 바로 뒤가 색 대기인 단계는 찍지 않아요.</string>
     <string name="learn_apply">적용</string>
     <string name="learn_discard">버리기</string>
+    <string name="err_no_screen">이 기기에는 그 화면이 없어요. 기기 설정에서 직접 찾아 주세요.</string>
+    <string name="learn_other_macro">학습한 매크로가 아닌 다른 매크로가 열려 있어서 적용하지 않았어요. 그 매크로를 열고 다시 학습하세요.</string>
     <string name="learn_applied">학습을 적용했어요. 새로 검사 가능 %1$d단계, 모두 %2$d단계</string>
     <string name="expect_title">기대 화면 (학습 및 정확도 향상)</string>
     <string name="expect_empty">아직 기대 픽셀이 없어요. 학습으로 실행하거나 직접 추가하세요.</string>

@@ -17,7 +17,8 @@ public final class StepRanges {
     public static TreeSet<Integer> parse(String text, int count) {
         TreeSet<Integer> out = new TreeSet<>();
         if (text == null) return out;
-        String t = text.replace('~', '-').replace('〜', '-').replace('–', '-').trim();
+        String t = text.replace('~', '-').replace('〜', '-').replace('～', '-').replace('–', '-')
+                .replaceAll("\\s*-\\s*", "-").trim(); // "5 - 8"처럼 띄어 써도 범위
         if (t.isEmpty()) return out;
         for (String part : t.split("[,\\s]+")) {
             if (part.isEmpty()) continue;

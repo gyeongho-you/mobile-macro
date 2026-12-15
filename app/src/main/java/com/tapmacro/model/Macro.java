@@ -38,6 +38,14 @@ public class Macro {
         if (run == null) run = new RunSettings();
         run.normalize();
         steps.removeIf(s -> s == null);
-        for (Step s : steps) s.normalize(defaults);
+        // 같은 id가 여러 번 나오면 (손으로 고친 파일 등) 뒤의 것에 새 id를 준다: 이동·학습이 한 단계만 가리키게
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Step s : steps) {
+            s.normalize(defaults);
+            if (!seen.add(s.id)) {
+                s.id = Step.newId();
+                seen.add(s.id);
+            }
+        }
     }
 }

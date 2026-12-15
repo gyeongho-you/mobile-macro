@@ -25,7 +25,8 @@ import com.tapmacro.model.StepType;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.TreeSet;
+import java.util.IdentityHashMap;
+import java.util.Set;
 
 /**
  * 단계 목록 패널. 화면 아래쪽에 뜬다.
@@ -74,7 +75,8 @@ final class StepListPanel {
     private final ItemTouchHelper touchHelper;
 
     private boolean selecting;
-    private final TreeSet<Integer> checked = new TreeSet<>();
+    /** 체크한 단계 (번호가 아니라 단계 자체로 들고 있어서, 단계가 끼거나 빠져도 엉뚱한 단계를 가리키지 않는다) */
+    private final Set<Step> checked = Collections.newSetFromMap(new IdentityHashMap<>());
 
     StepListPanel(Context themed, WindowManager wm, Host host) {
         this.context = themed;
@@ -138,7 +140,7 @@ final class StepListPanel {
         selectAll.setOnClickListener(v -> {
             int n = host.steps().size();
             if (checked.size() == n) checked.clear();
-            else for (int i = 0; i < n; i++) checked.add(i);
+            else checked.addAll(host.steps());
             refresh();
         });
         selectRange.setOnClickListener(v -> {
@@ -146,21 +148,23 @@ final class StepListPanel {
                 android.widget.Toast.makeText(context, R.string.select_range_hint, android.widget.Toast.LENGTH_SHORT).show();
                 return;
             }
-            for (int i = checked.first(); i <= checked.last(); i++) checked.add(i);
+            List<Integer> idx = checkedIndices();
+            List<Step> steps = host.steps();
+            for (int i = idx.get(0); i <= idx.get(idx.size() - 1); i++) checked.add(steps.get(i));
             refresh();
         });
         content.findViewById(R.id.btnBulkEdit).setOnClickListener(v -> {
-            if (!checked.isEmpty()) host.openBulk(new ArrayList<>(checked));
+            if (!checked.isEmpty()) host.openBulk(checkedIndices());
         });
         content.findViewById(R.id.btnBulkDuplicate).setOnClickListener(v -> {
             if (checked.isEmpty()) return;
-            List<Integer> list = new ArrayList<>(checked);
+            List<Integer> list = checkedIndices();
             setSelecting(false);
             host.duplicateSteps(list);
         });
         content.findViewById(R.id.btnBulkDelete).setOnClickListener(v -> {
             if (checked.isEmpty()) return;
-            List<Integer> list = new ArrayList<>(checked);
+            List<Integer> list = checkedIndices();
             setSelecting(false);
             host.deleteSteps(list);
         });
@@ -199,7 +203,11 @@ final class StepListPanel {
     void refresh() {
         int n = host.steps().size();
         // 지워진 단계는 체크에서 뺀다
-        checked.removeIf(i -> i >= n);
+        if (!checked.isEmpty()) {
+            Set<Step> present = Collections.newSetFromMap(new IdentityHashMap<>());
+            present.addAll(host.steps());
+            checked.retainAll(present);
+        }
         title.setText(context.getString(R.string.list_title, n));
         empty.setVisibility(n == 0 ? View.VISIBLE : View.GONE);
         recycler.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
@@ -269,7 +277,8 @@ final class StepListPanel {
                 int pos = getBindingAdapterPosition();
                 if (pos == RecyclerView.NO_POSITION) return;
                 if (selecting) {
-                    if (!checked.remove(pos)) checked.add(pos);
+                    Step st = host.steps().get(pos);
+                    if (!checked.remove(st)) checked.add(st);
                     updateCount();
                     adapter.notifyItemChanged(pos);
                 } else {
@@ -315,16 +324,18 @@ final class StepListPanel {
             pin.setImageTintList(android.content.res.ColorStateList.valueOf(isPinned ? 0xFFF57C00
                     : com.google.android.material.color.MaterialColors.getColor(pin,
                     com.google.android.material.R.attr.colorOnSurfaceVariant)));
-            check.setChecked(checked.contains(position));
-            boolean highlighted = selecting ? checked.contains(position) : position == host.selected();
+            boolean isChecked = checked.contains(s);
+            check.setChecked(isChecked);
+            boolean highlighted = selecting ? isChecked : position == host.selected();
             root.setBackgroundResource(highlighted ? R.drawable.bg_row_selected : 0);
         }
     }
 
-    /** 선택 모드에서 쓴 체크 목록 (테스트·디버그용) */
+    /** 체크한 단계의 지금 번호 (오름차순) */
     List<Integer> checkedIndices() {
-        List<Integer> l = new ArrayList<>(checked);
-        Collections.sort(l);
+        List<Integer> l = new ArrayList<>();
+        List<Step> steps = host.steps();
+        for (int i = 0; i < steps.size(); i++) if (checked.contains(steps.get(i))) l.add(i);
         return l;
     }
 }

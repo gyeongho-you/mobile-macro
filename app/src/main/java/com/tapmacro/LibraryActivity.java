@@ -68,7 +68,7 @@ public class LibraryActivity extends AppCompatActivity {
             return false;
         });
         findViewById(R.id.btnImport).setOnClickListener(v ->
-                importLauncher.launch(new String[]{"application/json", "text/plain", "application/octet-stream"}));
+                SafeStart.launch(this, importLauncher, new String[]{"application/json", "text/plain", "application/octet-stream"}));
         Tabs.attach(this, R.id.tabLibrary);
 
         RecyclerView list = findViewById(R.id.list);
@@ -222,8 +222,9 @@ public class LibraryActivity extends AppCompatActivity {
                         : !fileName.isEmpty() ? fileName : fallbackName;
                 if (name.length() > MacroDialogs.NAME_MAX) name = name.substring(0, MacroDialogs.NAME_MAX);
                 macro.name = name;
-            } catch (IOException | IllegalArgumentException e) {
-                error = e.getMessage();
+            } catch (IOException | RuntimeException e) {
+                // 권한이 사라진 문서·오프라인 클라우드 파일 등은 SecurityException 같은 것도 낸다 (잡지 않으면 서비스까지 죽음)
+                error = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             }
             String err = error;
             Macro parsed = macro;
@@ -310,7 +311,7 @@ public class LibraryActivity extends AppCompatActivity {
 
     private void export(MacroStore.Entry e) {
         exportId = e.id;
-        exportLauncher.launch(MacroFiles.fileName(e.name));
+        SafeStart.launch(this, exportLauncher, MacroFiles.fileName(e.name));
     }
 
     private void exportTo(Uri uri) {
@@ -322,7 +323,7 @@ public class LibraryActivity extends AppCompatActivity {
             if (m == null) throw new IOException("읽을 수 없음");
             MacroFiles.write(this, uri, m);
             Toast.makeText(this, R.string.export_done, Toast.LENGTH_SHORT).show();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             Toast.makeText(this, getString(R.string.export_failed, e.getMessage()), Toast.LENGTH_LONG).show();
         }
     }

@@ -301,6 +301,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         if (display.isShown()) display.show();
         if (learnPanel.isShown()) learnPanel.show();
         buildToolbar();
+        if (ghost) ghostHandle.clampIntoScreen(); // 회전 뒤 되돌리기 버튼이 화면 밖에 남지 않게
         applyTouch();
     }
 
@@ -779,8 +780,10 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         ghostHandle.hide();
         boolean listWasShown = list.isShown();
         boolean displayWasShown = display.isShown();
+        boolean learnWasShown = learnPanel.isShown();
         list.hide();
         display.hide();
+        learnPanel.hide(); // 학습 창이 화면에 찍히거나 범위 그리기를 가리지 않게
         Runnable restore = () -> {
             capturing = false;
             areaSession = null;
@@ -792,6 +795,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             }
             if (listWasShown) list.show();
             if (displayWasShown) display.show();
+            if (learnWasShown && !running) learnPanel.show();
             applyTouch();
         };
         areaSession = new AreaPickerSession(themed, wm, initial, title, new AreaPickerSession.Result() {
@@ -841,8 +845,10 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
         ghostHandle.hide();
         boolean listWasShown = list.isShown();
         boolean displayWasShown = display.isShown();
+        boolean learnWasShown = learnPanel.isShown();
         list.hide();
         display.hide();
+        learnPanel.hide(); // 학습 창이 화면에 찍히거나 범위 그리기를 가리지 않게
         Runnable restore = () -> {
             capturing = false;
             if (!open) return;
@@ -853,6 +859,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
             }
             if (listWasShown) list.show();
             if (displayWasShown) display.show();
+            if (learnWasShown && !running) learnPanel.show();
             applyTouch();
         };
         // 창이 실제로 사라진 화면이 그려질 때까지 조금 기다린 뒤 찍는다
@@ -914,7 +921,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     /** 첫 화면의 ▶ 실행 (편집기가 열려 있을 때). 녹화·스포이드·범위 그리기 중이면 하지 않고 false. */
     public boolean runFromStart() {
-        if (recording != null || eyedropperSession != null || areaSession != null || running) return false;
+        if (recording != null || eyedropperSession != null || areaSession != null || capturing || running) return false;
         runAll();
         return true;
     }

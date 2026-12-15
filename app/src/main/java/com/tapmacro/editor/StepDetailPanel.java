@@ -171,11 +171,16 @@ final class StepDetailPanel {
 
     private final Runnable resetDefaults;
 
+    /** 열려 있는 ⋮ 메뉴 (창을 닫을 때 같이 닫는다) */
+    private OverlayMenu menu;
+
     /** ⋮ 메뉴 (창 오른쪽 위, 그 아래로 열림) */
     private void showMenu(View anchor) {
         if (targets == null || targets.size() != 1) return;
         int index = targets.get(0);
+        if (menu != null) menu.dismiss();
         OverlayMenu menu = new OverlayMenu(context, wm);
+        this.menu = menu;
         menu.add(context.getString(R.string.test_step), () -> {
             if (save()) host.testStep(index);
         });
@@ -276,6 +281,10 @@ final class StepDetailPanel {
     }
 
     void hide() {
+        if (menu != null) {
+            menu.dismiss();
+            menu = null;
+        }
         Overlays.remove(wm, frame);
     }
 

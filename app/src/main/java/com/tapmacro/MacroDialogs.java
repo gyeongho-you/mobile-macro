@@ -122,15 +122,16 @@ public final class MacroDialogs {
      */
     public static void saveAs(Context c, boolean overlay, MacroStore store, Macro macro,
                               @Nullable String initial, Consumer<String> done) {
-        if (store.isFull()) {
-            Toast.makeText(c, c.getString(R.string.library_full, MacroStore.MAX_ENTRIES), Toast.LENGTH_LONG).show();
-            return;
-        }
         String suggestion = initial != null && !initial.isEmpty()
                 ? initial : store.suggestName(c.getString(R.string.macro_name_prefix));
         String info = c.getString(R.string.save_dialog_info, macro.steps.size());
         askName(c, overlay, R.string.save_dialog_title, suggestion, info, R.string.save, name -> {
             String existing = store.findByName(name);
+            if (existing == null && store.isFull()) {
+                // 목록이 꽉 찼어도 같은 이름에 덮어쓰기는 된다 (개수가 늘지 않음)
+                Toast.makeText(c, c.getString(R.string.library_full, MacroStore.MAX_ENTRIES), Toast.LENGTH_LONG).show();
+                return;
+            }
             if (existing != null && !existing.equals(store.linkedId())) {
                 confirm(c, overlay, c.getString(R.string.overwrite_title),
                         c.getString(R.string.overwrite_msg, name), R.string.overwrite,

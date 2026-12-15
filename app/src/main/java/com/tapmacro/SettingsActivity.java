@@ -1,6 +1,5 @@
 package com.tapmacro;
 
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.net.Uri;
@@ -190,19 +189,17 @@ public class SettingsActivity extends AppCompatActivity {
                 new String[]{getString(R.string.set_open_accessibility), getString(R.string.set_open_battery),
                         getString(R.string.set_open_app_info)},
                 new Runnable[]{
-                        () -> startActivity(SetupState.accessibilitySettingsIntent()),
+                        () -> SafeStart.open(this, SetupState.accessibilitySettingsIntent()),
                         this::openBattery,
-                        () -> startActivity(SetupState.appDetailsIntent(this))},
+                        () -> SafeStart.open(this, SetupState.appDetailsIntent(this))},
                 true);
     }
 
     private void openBattery() {
-        try {
-            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.fromParts("package", getPackageName(), null)));
-        } catch (ActivityNotFoundException e) {
-            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-        }
+        SafeStart.open(this, new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.fromParts("package", getPackageName(), null)),
+                new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                SetupState.appDetailsIntent(this));
     }
 
     /** 설치된 앱 버전 (예: 0.3.15) */

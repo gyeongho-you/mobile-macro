@@ -100,7 +100,7 @@ public class Step {
         return Math.max(-100_000f, Math.min(100_000f, v));
     }
 
-    private static String newId() {
+    static String newId() {
         return UUID.randomUUID().toString();
     }
 }

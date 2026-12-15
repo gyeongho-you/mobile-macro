@@ -25,7 +25,11 @@ public class ProjectionPermissionActivity extends Activity {
             deny();
             return;
         }
-        startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST);
+        try {
+            startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST);
+        } catch (android.content.ActivityNotFoundException e) {
+            deny();
+        }
     }
 
     @Override

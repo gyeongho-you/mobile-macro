@@ -1,6 +1,5 @@
 package com.tapmacro;
 
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.net.Uri;
@@ -74,8 +73,8 @@ public class MainActivity extends AppCompatActivity {
         macroSummary = findViewById(R.id.txtMacroSummary);
         btnEdit = findViewById(R.id.btnEdit);
 
-        stepRestricted.action.setOnClickListener(v -> startActivity(SetupState.appDetailsIntent(this)));
-        stepAccessibility.action.setOnClickListener(v -> startActivity(SetupState.accessibilitySettingsIntent()));
+        stepRestricted.action.setOnClickListener(v -> SafeStart.open(this, SetupState.appDetailsIntent(this)));
+        stepAccessibility.action.setOnClickListener(v -> SafeStart.open(this, SetupState.accessibilitySettingsIntent()));
 
         btnEdit.setOnClickListener(v -> toggleEditor());
         findViewById(R.id.btnRun).setOnClickListener(v -> runFromHome());
@@ -103,6 +102,8 @@ public class MainActivity extends AppCompatActivity {
         super.onPause();
         saveRunSettings();
         saveExcludedSteps();
+        // 커서가 칸에 남아 있으면 돌아왔을 때 글자를 새로 채우지 못하므로 뺀다
+        if (fExcludeSteps != null) fExcludeSteps.getEditText().clearFocus();
     }
 
     // ---- 앱 시작: 항상 새 매크로 ----
@@ -251,7 +252,7 @@ public class MainActivity extends AppCompatActivity {
         MacroService s = MacroService.get();
         if (s != null) s.flushEditor();
         Macro current = store.loadCurrent();
-        exportLauncher.launch(MacroFiles.fileName(linked ? current.name : getString(R.string.macro_new_name)));
+        SafeStart.launch(this, exportLauncher, MacroFiles.fileName(linked ? current.name : getString(R.string.macro_new_name)));
     }
 
     private void exportTo(Uri uri) {
@@ -259,7 +260,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             MacroFiles.write(this, uri, store.loadCurrent());
             Toast.makeText(this, R.string.export_done, Toast.LENGTH_SHORT).show();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             Toast.makeText(this, getString(R.string.export_failed, e.getMessage()), Toast.LENGTH_LONG).show();
         }
     }
@@ -273,6 +274,8 @@ public class MainActivity extends AppCompatActivity {
     private android.widget.TextView verifyStatus;
     private TextInputLayout fLearnPixels;
     private TextInputLayout fExcludeSteps;
+    /** 제외 칸 글자를 채울 때의 단계 목록(id·제외 여부). 그 뒤 편집기에서 단계가 바뀌었으면 옛 글자로 덮어쓰지 않는다. */
+    private String excludeShownFor;
     private View repeatRow;
     private boolean filling;
     /** "1번부터 다시"로 바꿨을 때 처음 채울 횟수 */
@@ -396,15 +399,32 @@ public class MainActivity extends AppCompatActivity {
         verifyStatus.setText(getString(R.string.verify_status, ready, total, learned)
                 + (excluded > 0 ? " · " + getString(R.string.verify_excluded, excluded) : "") + "\n"
                 + getString(R.string.verify_area_macro, where));
-        if (!fExcludeSteps.getEditText().hasFocus()) {
+        if (!fExcludeSteps.getEditText().hasFocus() || !stepsSignature(macro).equals(excludeShownFor)) {
             fExcludeSteps.setError(null);
             fExcludeSteps.getEditText().setText(com.tapmacro.model.StepRanges.format(excludedAt));
+            excludeShownFor = stepsSignature(macro);
         }
+    }
+
+    private static String stepsSignature(Macro m) {
+        StringBuilder b = new StringBuilder();
+        for (com.tapmacro.model.Step st : m.steps) {
+            b.append(st.id).append(com.tapmacro.model.StepExpect.isExcluded(st) ? '!' : ',');
+        }
+        return b.toString();
     }
 
     /** "학습·검사 제외 단계" 칸의 번호를 단계에 반영. 편집기가 열려 있으면 편집기의 매크로에 넣는다. */
     private void saveExcludedSteps() {
         if (macro == null || fExcludeSteps == null || verifyBox.getVisibility() != View.VISIBLE) return;
+        MacroService svc = MacroService.get();
+        if (svc != null) svc.flushEditor();
+        macro = store.loadCurrent();
+        if (!stepsSignature(macro).equals(excludeShownFor)) {
+            // 칸을 채운 뒤 편집기에서 단계나 제외가 바뀌었다: 옛 번호로 덮지 않고 지금 상태로 다시 채운다
+            renderVerify();
+            return;
+        }
         java.util.TreeSet<Integer> want = com.tapmacro.model.StepRanges.parse(
                 String.valueOf(fExcludeSteps.getEditText().getText()), macro.steps.size());
         if (want == null) {
@@ -429,6 +449,7 @@ public class MainActivity extends AppCompatActivity {
             store.saveCurrent(current);
         }
         macro = store.loadCurrent();
+        excludeShownFor = null; // 방금 바꾼 상태로 다시 채운다
         renderVerify();
     }
 
@@ -499,12 +520,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void setupBattery() {
         findViewById(R.id.btnBatteryAllow).setOnClickListener(v -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.fromParts("package", getPackageName(), null)));
-            } catch (ActivityNotFoundException e) {
-                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-            }
+            SafeStart.open(this, new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.fromParts("package", getPackageName(), null)),
+                    new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                    SetupState.appDetailsIntent(this));
         });
         findViewById(R.id.btnBatteryLater).setOnClickListener(v -> {
             getPreferences(MODE_PRIVATE).edit().putBoolean("batteryDismissed", true).apply();

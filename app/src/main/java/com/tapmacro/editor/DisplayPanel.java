@@ -31,8 +31,11 @@ public final class DisplayPanel {
         this.context = themed;
         this.wm = wm;
         frame = new PanelFrame(themed);
-        View content = LayoutInflater.from(themed).inflate(R.layout.panel_display, frame, false);
-        frame.addView(content);
+        // 가로 화면에서는 옵션이 화면보다 길어서 스크롤로 감싼다
+        android.widget.ScrollView scroll = new android.widget.ScrollView(themed);
+        View content = LayoutInflater.from(themed).inflate(R.layout.panel_display, scroll, false);
+        scroll.addView(content);
+        frame.addView(scroll);
         frame.setOnBack(this::hide);
         refill = bind(themed, content, prefs, onChanged, this::hide);
         params = Overlays.floating(0, WindowManager.LayoutParams.WRAP_CONTENT, false);
