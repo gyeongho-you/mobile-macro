@@ -20,6 +20,10 @@ public interface ScreenProbe {
     /** 결과는 Scheduler와 같은 스레드(메인)로 알려준다. */
     void sample(int[] xs, int[] ys, Callback callback);
 
+    /** 곧 sample을 부른다는 알림 (녹화는 이때 화면 받기를 미리 붙인다). 기본은 아무것도 안 함. */
+    default void warmUp() {
+    }
+
     /** 검사 간격: 처음 30초 333ms → 5분까지 1초 → 이후 2.5초 */
     static long pollInterval(long waitedMs) {
         if (waitedMs < 30_000) return 333;

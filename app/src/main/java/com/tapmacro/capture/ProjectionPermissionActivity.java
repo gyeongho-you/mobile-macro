@@ -9,12 +9,14 @@ import android.os.Bundle;
 import com.tapmacro.MacroService;
 
 /**
- * Android 7~10: 화면 캡처 동의 창만 띄우고 바로 닫히는 투명 화면.
+ * 화면 녹화 동의 창만 띄우고 바로 닫히는 투명 화면 ("화면 녹화"·"앱 하나만 녹화" 방식, Android 10 이하).
  * 동의하면 ProjectionService를 시작하고, 서비스가 MacroService에 결과를 알린다.
  */
 public class ProjectionPermissionActivity extends Activity {
 
     private static final int REQUEST = 1;
+    /** CapturePrefs.RECORD(화면 전체) 또는 APP(앱 하나 고르기) */
+    public static final String EXTRA_MODE = "mode";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -26,7 +28,7 @@ public class ProjectionPermissionActivity extends Activity {
             return;
         }
         try {
-            startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST);
+            startActivityForResult(captureIntent(mpm), REQUEST);
         } catch (android.content.ActivityNotFoundException e) {
             deny();
         }
@@ -46,6 +48,17 @@ public class ProjectionPermissionActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
         else startService(svc);
         finish();
+    }
+
+    private Intent captureIntent(MediaProjectionManager mpm) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            int mode = getIntent().getIntExtra(EXTRA_MODE, com.tapmacro.CapturePrefs.RECORD);
+            // 앱 하나: 허락 창에서 앱을 고르게 한다. 화면 녹화: 화면 전체로 고정한다.
+            return mpm.createScreenCaptureIntent(mode == com.tapmacro.CapturePrefs.APP
+                    ? android.media.projection.MediaProjectionConfig.createConfigForUserChoice()
+                    : android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay());
+        }
+        return mpm.createScreenCaptureIntent();
     }
 
     private void deny() {

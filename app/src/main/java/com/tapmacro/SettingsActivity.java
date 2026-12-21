@@ -29,6 +29,8 @@ public class SettingsActivity extends AppCompatActivity {
 
     private LinearLayout list;
     private MaterialSwitch swRecordPass, swVerify, swPerf;
+    private android.widget.RadioGroup captureGroup;
+    private final android.widget.RadioButton[] captureButtons = new android.widget.RadioButton[3];
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -70,6 +72,9 @@ public class SettingsActivity extends AppCompatActivity {
             Toast.makeText(this, on ? R.string.verify_on_toast : R.string.verify_off_toast, Toast.LENGTH_SHORT).show();
         });
 
+        section(R.string.set_section_capture);
+        captureGroup = captureOptions();
+
         section(R.string.set_section_tools);
         link(R.string.log_title, 0, LogActivity.class);
         swPerf = toggle(R.string.perf_record, R.string.set_perf_sub, on -> {
@@ -92,6 +97,64 @@ public class SettingsActivity extends AppCompatActivity {
         setQuietly(swRecordPass, OverlayPrefs.load(this).recordPassThrough);
         setQuietly(swVerify, VerifyPrefs.enabled(this));
         setQuietly(swPerf, PerfMonitor.get(this).isEnabled());
+        refreshCapture();
+    }
+
+    // ---- 화면 읽기 방식 ----
+
+    /** 방식 3개를 라디오 버튼으로. 버튼마다 아래에 짧은 설명. 이 폰에서 못 쓰는 방식은 눌리지 않는다. */
+    private android.widget.RadioGroup captureOptions() {
+        android.widget.RadioGroup g = new android.widget.RadioGroup(this);
+        g.setOrientation(LinearLayout.VERTICAL);
+        g.setPadding(dp(8), 0, dp(16), dp(8));
+        int[] titles = {R.string.capture_screenshot, R.string.capture_record, R.string.capture_app};
+        int[] descs = {R.string.capture_screenshot_desc, R.string.capture_record_desc, R.string.capture_app_desc};
+        for (int i = 0; i < 3; i++) {
+            com.google.android.material.radiobutton.MaterialRadioButton b =
+                    new com.google.android.material.radiobutton.MaterialRadioButton(this);
+            b.setId(View.generateViewId());
+            b.setText(titles[i]);
+            b.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
+            b.setMaxLines(1);
+            final int mode = i;
+            b.setOnCheckedChangeListener((v, on) -> {
+                if (on && v.getTag() == null) CapturePrefs.set(this, mode);
+            });
+            g.addView(b);
+            captureButtons[i] = b;
+            TextView d = new TextView(this);
+            d.setText(descs[i]);
+            d.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
+            d.setTextColor(ContextCompat.getColor(this, R.color.on_surface_variant));
+            d.setPadding(dp(40), 0, 0, dp(8));
+            d.setTag("desc" + i);
+            g.addView(d);
+        }
+        list.addView(g);
+        return g;
+    }
+
+    /** 쓸 수 있는지(폰·접근성) 다시 보고 고른 방식을 표시한다 */
+    private void refreshCapture() {
+        boolean connected = MacroService.get() != null;
+        int current = CapturePrefs.effective(this);
+        for (int i = 0; i < 3; i++) {
+            android.widget.RadioButton b = captureButtons[i];
+            // 스크린샷은 접근성 서비스가 찍으므로 연결돼 있어야 한다
+            boolean ok = CapturePrefs.supported(i) && (i != CapturePrefs.SCREENSHOT || connected);
+            b.setEnabled(ok);
+            TextView d = captureGroup.findViewWithTag("desc" + i);
+            int base = i == 0 ? R.string.capture_screenshot_desc : i == 1 ? R.string.capture_record_desc
+                    : R.string.capture_app_desc;
+            String text = getString(base);
+            if (!CapturePrefs.supported(i)) text += "\n" + getString(R.string.capture_unsupported);
+            else if (!ok) text += "\n" + getString(R.string.capture_needs_accessibility);
+            d.setText(text);
+            d.setAlpha(ok ? 1f : 0.5f);
+            b.setTag(Boolean.TRUE);
+            b.setChecked(i == current);
+            b.setTag(null);
+        }
     }
 
     private static void setQuietly(MaterialSwitch s, boolean on) {

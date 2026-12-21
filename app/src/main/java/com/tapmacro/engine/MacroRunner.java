@@ -376,7 +376,16 @@ public class MacroRunner {
     // ---- 학습 및 정확도 향상 ----
 
     /** 시스템 화면 찍기 간격 제한 (약 333ms) + 여유 */
-    static final long SHOT_GAP_MS = 340;
+    public static final long SHOT_GAP_MS = 340;
+    /** 녹화로 화면을 계속 받을 때의 간격 (약 30장/초) */
+    public static final long FAST_SHOT_GAP_MS = 33;
+    /** 화면 읽기 사이 최소 간격: 스크린샷이면 시스템 제한, 녹화면 짧게 */
+    private long shotGapMs = SHOT_GAP_MS;
+
+    /** 화면 읽기 방식에 맞춰 실행 전에 정한다 */
+    public void setShotGapMs(long ms) {
+        shotGapMs = Math.max(1, ms);
+    }
     /** 다음 단계 직전 이만큼 앞서 찍는다 (화면이 가장 자리 잡은 때) */
     static final long SHOT_LEAD_MS = 40;
     /** 다음 단계까지 이보다 짧으면 찍지 않는다 (화면이 바뀌는 중이라 값이 흔들림) */
@@ -427,12 +436,27 @@ public class MacroRunner {
             shotPendingDone = -1;
             takeVerifyShot(done, wrapped);
         }, delayMs);
+        warmUpBefore(gen, delayMs);
+    }
+
+    /** 녹화가 미리 화면 받기를 붙여 두게, 찍기 조금 전에 알린다 (스크린샷은 무시) */
+    static final long WARM_UP_LEAD_MS = 100;
+
+    private void warmUpBefore(int gen, long delayMs) {
+        if (probe == null) return;
+        if (delayMs <= WARM_UP_LEAD_MS) {
+            probe.warmUp();
+            return;
+        }
+        scheduler.post(() -> {
+            if (gen == generation && state == State.RUNNING && probe != null) probe.warmUp();
+        }, delayMs - WARM_UP_LEAD_MS);
     }
 
     private void takeVerifyShot(int done, boolean wrapped) {
         long now = scheduler.now();
         // 앞 찍기가 아직이거나 시스템 제한에 걸리면 건너뛴다 (실행을 늦추지 않는다, 다음 바퀴에 채워짐)
-        if (verifyShotInFlight || now - lastShotAt < SHOT_GAP_MS) {
+        if (verifyShotInFlight || now - lastShotAt < shotGapMs) {
             if (learnSession != null) learnSession.skippedBusy++;
             releaseGate();
             return;
@@ -669,7 +693,7 @@ public class MacroRunner {
                 w.timeoutMs / 1000));
         listener.onWait(index, step.wait.timeoutMs);
         // 학습·검사 찍기를 기다리지 않는다. 시스템 제한이 풀리는 즉시 첫 검사.
-        long gap = SHOT_GAP_MS - (scheduler.now() - lastShotAt);
+        long gap = shotGapMs - (scheduler.now() - lastShotAt);
         if (gap > 0) schedule(this::poll, gap);
         else poll();
     }
@@ -725,7 +749,15 @@ public class MacroRunner {
             return;
         }
         listener.onWait(index, remaining);
-        schedule(this::poll, Math.min(ScreenProbe.pollInterval(waited), remaining));
+        schedule(this::poll, Math.min(pollInterval(waited), remaining));
+    }
+
+    /** 색 대기 검사 간격. 녹화로 받을 때는 처음 30초를 화면 읽기 간격만큼 촘촘하게. */
+    private long pollInterval(long waited) {
+        if (shotGapMs >= SHOT_GAP_MS) return ScreenProbe.pollInterval(waited);
+        if (waited < 30_000) return shotGapMs;
+        if (waited < 300_000) return 250;
+        return 1_000;
     }
 
     private void onWaitTimeout(Step step) {

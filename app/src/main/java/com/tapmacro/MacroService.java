@@ -115,7 +115,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
         if (runner != null) runner.stop();
         closeEditor();
         pendingMacro = null;
-        if (Build.VERSION.SDK_INT < 30) ProjectionService.stop(this);
+        ProjectionService.stop(this);
         if (overlay != null) overlay.hide();
         if (receiverRegistered) {
             unregisterReceiver(screenReceiver);
@@ -290,10 +290,15 @@ public class MacroService extends AccessibilityService implements GestureSink {
         // Android 10 이하에서 색 대기가 있거나 학습·검사 모드면 먼저 화면 캡처 동의를 받는다
         boolean needsScreen = hasWaitStep(macro, options)
                 || options.verifyMode != com.tapmacro.model.RunSettings.VERIFY_OFF;
-        if (Build.VERSION.SDK_INT < 30 && needsScreen && ProjectionProbe.active() == null) {
+        int capture = CapturePrefs.effective(this);
+        runner.setShotGapMs(capture == CapturePrefs.SCREENSHOT ? MacroRunner.SHOT_GAP_MS : MacroRunner.FAST_SHOT_GAP_MS);
+        if (capture != CapturePrefs.SCREENSHOT && needsScreen && ProjectionProbe.active() == null) {
             pendingMacro = macro;
             pendingOptions = options;
+            // 허락 창을 편집 마커·툴바가 가리거나 터치를 가로채지 않게 잠시 숨긴다
+            if (editor != null && editor.isOpen()) editor.setAwaitingConsent(true);
             startActivity(new Intent(this, ProjectionPermissionActivity.class)
+                    .putExtra(ProjectionPermissionActivity.EXTRA_MODE, capture)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
             return true;
         }
@@ -302,6 +307,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
 
     /** ProjectionService·동의 화면이 알려줌 */
     public void onProjectionResult(boolean granted) {
+        if (editor != null && editor.isOpen()) editor.setAwaitingConsent(false);
         Macro m = pendingMacro;
         RunOptions o = pendingOptions;
         pendingMacro = null;
@@ -328,7 +334,9 @@ public class MacroService extends AccessibilityService implements GestureSink {
 
     /** 화면의 한 점 색 읽기 (편집기의 "화면에서 색 가져오기") */
     public void sampleColor(int x, int y, ScreenProbe.Callback callback) {
-        probe.sample(new int[]{x}, new int[]{y}, callback);
+        // 편집 중에는 녹화가 없으므로 스크린샷으로 읽는다 (Android 10 이하는 녹화 중일 때만)
+        if (Build.VERSION.SDK_INT >= 30) new ScreenshotProbe(this).sample(new int[]{x}, new int[]{y}, callback);
+        else probe.sample(new int[]{x}, new int[]{y}, callback);
     }
 
     /**
@@ -370,15 +378,24 @@ public class MacroService extends AccessibilityService implements GestureSink {
                 });
     }
 
-    /** Android 11+는 takeScreenshot, 10 이하는 동의받은 MediaProjection */
-    private final ScreenProbe probe = (xs, ys, cb) -> {
-        if (Build.VERSION.SDK_INT >= 30) {
-            new ScreenshotProbe(this).sample(xs, ys, cb);
-            return;
+    /** 녹화를 허락받아 돌고 있으면 녹화에서, 아니면 스크린샷(Android 11+)으로 읽는다 */
+    private final ScreenProbe probe = new ScreenProbe() {
+        @Override
+        public void sample(int[] xs, int[] ys, Callback cb) {
+            ProjectionProbe p = ProjectionProbe.active();
+            if (p != null) {
+                p.sample(xs, ys, cb);
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 30) new ScreenshotProbe(MacroService.this).sample(xs, ys, cb);
+            else cb.onError(getString(R.string.capture_needs_run), true);
         }
-        ProjectionProbe p = ProjectionProbe.active();
-        if (p == null) cb.onError(getString(R.string.capture_needs_run), true);
-        else p.sample(xs, ys, cb);
+
+        @Override
+        public void warmUp() {
+            ProjectionProbe p = ProjectionProbe.active();
+            if (p != null) p.warmUp();
+        }
     };
 
     /** 편집기가 들고 있는 매크로를 바로 저장 (내보내기 전 등) */
@@ -550,7 +567,7 @@ public class MacroService extends AccessibilityService implements GestureSink {
         @Override
         public void onFinished(MacroRunner.EndReason reason) {
             overlay.setWaitRemaining(-1);
-            if (Build.VERSION.SDK_INT < 30) ProjectionService.stop(MacroService.this);
+            ProjectionService.stop(MacroService.this);
             int msg = 0;
             if (reason == MacroRunner.EndReason.TIME_LIMIT) msg = R.string.end_time_limit;
             else if (reason == MacroRunner.EndReason.WAIT_TIMEOUT) msg = R.string.end_wait_timeout;

@@ -24,6 +24,7 @@ public class MacroRunnerReviewFixTest {
         final List<Long> sampledAt = new ArrayList<>();
         final FakeClock clock;
         boolean immediate;
+        final List<Long> warmedAt = new ArrayList<>();
 
         HeldProbe(FakeClock clock) {
             this.clock = clock;
@@ -35,6 +36,11 @@ public class MacroRunnerReviewFixTest {
             xsList.add(xs);
             if (immediate) cb.onColors(colors(xs.length));
             else held.add(cb);
+        }
+
+        @Override
+        public void warmUp() {
+            warmedAt.add(clock.now());
         }
 
         static int[] colors(int n) {
@@ -119,5 +125,25 @@ public class MacroRunnerReviewFixTest {
         clock.advance(700);
         assertEquals(1, probe.sampledAt.size());
         assertTrue("다음 단계 직전에 찍는다", probe.sampledAt.get(0) - resumedAt >= 400);
+    }
+
+    @Test
+    public void captureIsWarmedUpShortlyBeforeEachShot() {
+        probe.immediate = true;
+        Macro m = new Macro();
+        m.steps.add(Step.tap(100, 100, delay(600)));
+        m.steps.add(Step.tap(900, 1900, delay(600)));
+        RunOptions o = RunOptions.all(2);
+        o.loopCount = 1;
+        o.verifyMode = RunSettings.VERIFY_LEARN;
+        runner.start(m, o);
+        for (int i = 0; i < 300 && ends.isEmpty(); i++) {
+            clock.advance(10);
+            if (sink.pending != null) sink.complete();
+        }
+        assertEquals(1, probe.sampledAt.size());
+        assertEquals("찍기마다 한 번 미리 알림", 1, probe.warmedAt.size());
+        long lead = probe.sampledAt.get(0) - probe.warmedAt.get(0);
+        assertTrue("찍기 약 0.1초 전에 알림: " + lead, lead >= 80 && lead <= MacroRunner.WARM_UP_LEAD_MS);
     }
 }

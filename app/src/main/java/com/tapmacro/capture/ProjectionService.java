@@ -18,8 +18,8 @@ import com.tapmacro.MacroService;
 import com.tapmacro.R;
 
 /**
- * Android 7~10에서 색 대기 단계가 있는 매크로를 실행하는 동안만 도는 서비스.
- * Android 10은 MediaProjection을 포그라운드 서비스 안에서 만들어야 해서 알림이 하나 뜬다.
+ * 화면 녹화로 화면을 읽는 실행(색 대기·학습·검사) 동안만 도는 서비스.
+ * MediaProjection은 포그라운드 서비스 안에서 만들어야 해서 알림이 하나 뜬다.
  * 실행이 끝나면 MacroService가 멈춘다.
  */
 public class ProjectionService extends Service {

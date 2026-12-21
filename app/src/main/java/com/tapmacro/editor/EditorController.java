@@ -203,13 +203,38 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
 
     /** 스포이드가 화면을 찍는 중 (오버레이를 모두 숨김) */
     private boolean capturing;
+    /** 화면 녹화 허락 창을 기다리는 중 (오버레이를 숨겨 허락 창을 가리거나 터치를 가로채지 않게) */
+    private boolean awaitingConsent;
+
+    /** 서비스가 녹화 허락 창을 띄우기 전(true)과 결과를 받은 뒤(false)에 부른다 */
+    public void setAwaitingConsent(boolean on) {
+        if (!open || awaitingConsent == on) return;
+        awaitingConsent = on;
+        if (on) {
+            if (moreMenu != null) moreMenu.dismiss();
+            detail.hide();
+            list.hide();
+            display.hide();
+            learnPanel.hide();
+            toolbar.hide();
+            ghostHandle.hide();
+            markers.setVisibility(View.INVISIBLE);
+        } else {
+            markers.setVisibility(View.VISIBLE);
+            if (!running) {
+                toolbar.show();
+                if (ghost) ghostHandle.show();
+            }
+        }
+        applyTouch();
+    }
 
     /**
      * 지금 상태에 맞게 마커 창의 터치 여부를 정한다. 마커·모드·상태가 바뀔 때마다 부른다.
      * 마커를 숨기면 마커 창은 터치를 안 받는다 (고정한 단계가 보여도 보이기만, 터치는 아래 앱으로).
      */
     private void applyTouch() {
-        boolean editable = open && !running && recording == null && !capturing && !hideMarkers;
+        boolean editable = open && !running && recording == null && !capturing && !awaitingConsent && !hideMarkers;
         boolean full = editable && prefs.touchMode == TouchMode.MARKERS;
         Overlays.setTouchable(wm, markers, markerParams, full);
         updatePinTools();
@@ -678,7 +703,7 @@ public final class EditorController implements StepDetailPanel.Host, StepListPan
     /** 고정 선택 툴을 고정한 마커 옆(아래, 자리가 없으면 위)에 놓는다 */
     private void updatePinTools() {
         boolean show = open && pinned >= 0 && pinned < macro.steps.size() && !running && recording == null
-                && !capturing && !dragging && (!hideMarkers || prefs.hiddenKeepActive);
+                && !capturing && !awaitingConsent && !dragging && (!hideMarkers || prefs.hiddenKeepActive);
         if (!show) {
             pinTools.hide();
             return;

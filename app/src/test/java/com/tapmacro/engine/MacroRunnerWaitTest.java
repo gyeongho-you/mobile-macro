@@ -116,6 +116,21 @@ public class MacroRunnerWaitTest {
     }
 
     @Test
+    public void recordingModeChecksMuchMoreOften() {
+        runner.setShotGapMs(MacroRunner.FAST_SHOT_GAP_MS);
+        Macro m = new Macro();
+        m.steps.add(waitFor(0xFF0000, 20_000, WaitCondition.OnTimeout.STOP));
+        m.steps.add(Step.tap(10, 10, noDelay()));
+        runner.start(m, RunOptions.all(2));
+        clock.advance(0);
+        clock.advance(330);
+        assertEquals("녹화면 약 33ms마다 확인", 11, probe.sampledAt.size());
+        probe.color = 0xFF0000;
+        clock.advance(MacroRunner.FAST_SHOT_GAP_MS);
+        assertEquals("색이 바뀌고 한 간격 안에 반응", 1, sink.sent.size());
+    }
+
+    @Test
     public void severalPointsAreReadFromOneShotAndCombined() {
         Step w = waitFor(0xFF0000, 20_000, WaitCondition.OnTimeout.STOP);
         w.wait.points.add(new com.tapmacro.model.WaitPoint(70, 80, 0x00FF00, true));
